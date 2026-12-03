@@ -215,6 +215,7 @@
   async function runConcurrentFileChecks() {
     if (fixtureMode !== 'files' || state.files.running) return
     state.files.running = true
+    await new Promise((resolve) => setTimeout(resolve, 1100))
     const base = '/fixture-files'
     const data = `${base}/concurrent.txt`
     await recordFileAction('concurrent-mkdir', () =>
@@ -258,10 +259,12 @@
   async function runQuotaFileChecks() {
     if (fixtureMode !== 'files' || state.files.running) return
     state.files.running = true
+    await new Promise((resolve) => setTimeout(resolve, 1100))
     const base = '/fixture-files-quota'
     await recordFileAction('quota-mkdir', () =>
       fileRequest('plugin/mkdir', { path: base, recursive: true }),
     )
+    const written = []
     for (let index = 0; index < 9; index += 1) {
       await recordFileAction(`quota-write-${index + 1}`, () =>
         fileRequest('plugin/write-file', {
@@ -269,11 +272,13 @@
           bytes: new ArrayBuffer(8 * 1024 * 1024),
         }),
       )
-      if (state.files.actions.at(-1) && state.files.actions.at(-1).code === 'quota-exceeded') break
+      const result = state.files.actions.at(-1)
+      if (result && result.ok) written.push(index + 1)
+      if (result && result.code === 'quota-exceeded') break
     }
-    for (let index = 0; index < 8; index += 1) {
-      await recordFileAction(`quota-delete-${index + 1}`, () =>
-        fileRequest('plugin/delete-file', { path: `${base}/${index + 1}.bin` }),
+    for (const index of written) {
+      await recordFileAction(`quota-delete-${index}`, () =>
+        fileRequest('plugin/delete-file', { path: `${base}/${index}.bin` }),
       )
     }
     await recordFileAction('quota-delete-base', () =>
