@@ -14,6 +14,7 @@ function capabilities(overrides: Partial<EditorCapabilities> = {}): EditorCapabi
     requestFiles: true,
     filePicker: true,
     createFile: true,
+    workspaceFiles: true,
     directoryListing: true,
     localEvents: true,
     openFile: true,

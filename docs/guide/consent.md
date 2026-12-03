@@ -50,7 +50,10 @@ opting into `rendering: "frame"` does.
 ## For plugin authors
 
 - Keep the capability surface minimal. Ask for `workspace:read` unless you
-  genuinely write; add `events:subscribe` only if you consume events.
+  genuinely write; add `events:subscribe` only if you consume events. Use
+  `workspace:files` only when you maintain files without a user-selected Save As;
+  the prompt discloses that it can create, replace and delete any non-reserved
+  workspace file, not just a cache directory.
 - Do not change a glob or permission casually: it forces every user to consent
   again.
 - Do not render a fake consent prompt or bypass the shell's dialog; the plugin

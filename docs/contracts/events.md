@@ -158,8 +158,11 @@ then disposes the session; a plugin must not rely on receiving it and must treat
 - Renames are reported as `renamed` with the new path; the old path is not
   emitted separately.
 - The shell emits changes it observes: provider watch events, its own successful
-  saves, and polling diffs. Events caused by a save are emitted after the save
-  result, so a plugin sees `save-result` before `file-changed` for its own file.
+  saves, successful plugin general file operations, and polling diffs. Events
+  caused by a save are emitted after the save result, so a plugin sees
+  `save-result` before `file-changed` for its own file. General file operations
+  emit `created`, `changed` or `deleted` from the broker result and do not go
+  through the save flow.
 - A dirty handler is never auto-reloaded. The plugin decides what to do with the
   notification.
 - The targeted `shell/file-changed` message is sent to the bound document's
@@ -174,9 +177,10 @@ then disposes the session; a plugin must not rely on receiving it and must treat
 
 Both providers report `watchable: false` in v1, so the session observes changes
 to open documents through its focus/visibility poll; a future watchable provider
-feeds the same callback. A change to a file that is neither open nor written by
-the shell is not observed and produces no event. Whole-tree watching is a
-provider capability, not an event-bus feature.
+feeds the same callback. A change to a file that is neither open, written by the
+shell, nor written through a plugin general file operation is not observed and
+produces no event. Whole-tree watching is a provider capability, not an
+event-bus feature.
 
 ## 5. Initial state
 

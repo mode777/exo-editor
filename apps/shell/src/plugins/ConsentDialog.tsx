@@ -21,6 +21,8 @@ const PERMISSION_TEXT: Record<PluginPermission, string> = {
   'workspace:write': 'Write changes to workspace files when you save.',
   'workspace:list':
     'List folder contents and file names in the workspace, including files it has not opened.',
+  'workspace:files':
+    'Create, replace and delete workspace files without opening them, including files it has not opened.',
   'events:subscribe':
     'Receive shell notifications such as theme and file changes, and exchange local messages with this plugin\u2019s own frames.',
 }
@@ -65,6 +67,7 @@ export function ConsentDialog({ request, shellOrigin, onApprove, onDeny }: Conse
   const { manifest } = request
   const sameOrigin = manifest.manifestOrigin === shellOrigin
   const canWrite = manifest.permissions.includes('workspace:write')
+  const canManageFiles = manifest.permissions.includes('workspace:files')
 
   return (
     <div
@@ -227,10 +230,12 @@ export function ConsentDialog({ request, shellOrigin, onApprove, onDeny }: Conse
               ))}
             </ul>
           )}
-          <p className={canWrite ? 'exo-consent-warning' : 'exo-settings-hint'}>
-            {canWrite
-              ? 'This plugin can write to your workspace when you save.'
-              : 'This plugin cannot write to your workspace.'}
+          <p className={canWrite || canManageFiles ? 'exo-consent-warning' : 'exo-settings-hint'}>
+            {canManageFiles
+              ? 'This plugin can create, replace and delete files anywhere in your workspace except the shell-owned configuration paths.'
+              : canWrite
+                ? 'This plugin can write to your workspace when you save.'
+                : 'This plugin cannot write to your workspace.'}
           </p>
         </section>
 

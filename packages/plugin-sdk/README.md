@@ -76,6 +76,30 @@ disposal and answers `shell/request-save` only when a save handler is registered
 A handler that throws or is missing leaves the shell's five-second timeout as the
 outcome; no save-cancel message is invented.
 
+## Workspace files
+
+Declare `workspace:read` and `workspace:files` to maintain derived workspace
+data without opening a document:
+
+```ts
+await editor.mkdir('/cache/generators', { recursive: true })
+const { version } = await editor.writeFile('/cache/generators/one.json', '{"ok":true}')
+await editor.writeFile('/cache/generators/one.json', '{"ok":false}', {
+  expectedVersion: version,
+})
+const metadata = await editor.stat('/cache/generators/one.json')
+if (await editor.exists('/cache/generators/one.json')) {
+  await editor.deleteFile('/cache/generators/one.json')
+}
+await editor.deleteDirectory('/cache/generators')
+```
+
+`writeFile` defaults to upsert; use `{ create: true, replace: false }` for
+create-only and `{ create: false }` for replace-only. Text is UTF-8 and byte
+views are copied. Writes do not open tabs or mark documents dirty. The shell
+enforces an 8 MiB per-file cap and a 64 MiB per-plugin workspace budget, and
+`deleteDirectory` only removes empty directories.
+
 ## Theming
 
 `@exo/plugin-sdk/theme` is a DOM-only helper and `theme.css` is an optional

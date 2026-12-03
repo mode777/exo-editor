@@ -47,9 +47,11 @@ deployment-scoped marketplace discovery, the Extensions activity-bar view,
 install-by-URL and a shell-owned extension details tab, with plugin management
 moved out of Settings (SDK unchanged); `0.13.0` adds shell-owned Undo/Redo menu,
 palette and shortcut commands for active writable plugin editors, using id-less
-`shell/undo`/`shell/redo` intents (SDK `1.11.0`).
-Panels mount lazily and content views open as read-only tabs; both are
-user-invoked and excluded from the consent fingerprint.
+`shell/undo`/`shell/redo` intents (SDK `1.11.0`); `0.14.0` adds the
+`workspace:files` permission and general workspace file operations for plugins,
+including `mkdir`, `writeFile`, `deleteFile`, `deleteDirectory`, `stat` and
+`exists` (SDK `1.12.0`). Panels mount lazily and content views open as read-only
+tabs; both are user-invoked and excluded from the consent fingerprint.
 
 ## How it fits together
 

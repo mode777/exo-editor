@@ -13,6 +13,7 @@ describe('workspace contract types', () => {
       'not-found',
       'not-a-file',
       'not-a-directory',
+      'not-empty',
       'already-exists',
       'permission-denied',
       'conflict',

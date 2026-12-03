@@ -21,6 +21,7 @@ import {
   type ViewOpenedBy,
 } from './view-session'
 import type { PluginSettingsStore } from './settings'
+import type { WorkspaceFileBroker } from './workspace-files'
 
 export const MAX_CONTENT_VIEW_TABS = 10
 export const MAX_PANEL_FRAMES = 8
@@ -92,6 +93,8 @@ export interface ViewPoolAttachOptions {
   host: ViewPoolHost
   workspaceName: string
   settings?: PluginSettingsStore
+  /** Shared per-workspace file-operation broker; absent means unsupported. */
+  workspaceFiles?: WorkspaceFileBroker
   /** Current active content-view tab, filtered per plugin on mount. */
   activeContentView?: () => ActiveContentView | null
   /** Current active file editor, filtered by plugin identity on mount. */
@@ -564,6 +567,7 @@ export class ViewPool {
       settings: attached.settings?.values(record.plugin.identity) ?? {},
       maxFileSize: attached.session.capabilities().maxFileSize ?? DEFAULT_MAX_REQUEST_BYTES,
       maxRequestBytes: this.maxRequestBytes,
+      workspaceFiles: attached.workspaceFiles,
       createSessionId: this.createSessionId,
       setTimeoutImpl: this.setTimeoutImpl,
       clearTimeoutImpl: this.clearTimeoutImpl,

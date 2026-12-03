@@ -12,6 +12,7 @@ import type { WorkspaceSession } from '../workspace/contract'
 import { EventBus } from './events'
 import { FakeFrameTransport, type FakeFrame } from './frame-test-support'
 import { HandlerSession, type HandlerSaveRequest } from './handler'
+import { WorkspaceFileBroker } from './workspace-files'
 import { validateManifest, type PluginManifest } from './manifest'
 import { RegistrationSession, type RegistrationOutcome } from './registration'
 import type { EditorCandidate } from './registry'
@@ -32,7 +33,7 @@ function manifest(): PluginManifest {
       publisher: { name: 'Exo' },
       engines: { exo: '>=0.1.0' },
       runtime: { entry: 'plugin.html' },
-      permissions: ['workspace:read', 'workspace:write', 'workspace:list'],
+      permissions: ['workspace:read', 'workspace:write', 'workspace:list', 'workspace:files'],
       contributes: {
         fileEditors: [
           {
@@ -121,7 +122,13 @@ function candidate(): EditorCandidate {
     pluginId: 'com.example.template',
     pluginVersion: '0.1.0',
     origin: PLUGIN_ORIGIN,
-    permissions: ['workspace:read', 'workspace:write', 'workspace:list', 'events:subscribe'],
+    permissions: [
+      'workspace:read',
+      'workspace:write',
+      'workspace:list',
+      'workspace:files',
+      'events:subscribe',
+    ],
     glob: '**/*.template.txt',
     entry: 'editor.html',
     entryUrl: `${PLUGIN_ORIGIN}/plugin/editor.html`,
@@ -180,6 +187,7 @@ describe('SDK conformance against the shell', () => {
       maxFileSize: 10 * 1024 * 1024,
       maxRequestBytes: 16 * 1024 * 1024,
       settings: { 'template.greeting': 'hello' },
+      workspaceFiles: new WorkspaceFileBroker({ session: workspace.session }),
       createSessionId: () => SESSION_ID,
       onDirty: (value) => dirty.push(value),
       onSaveRequested: () => {
@@ -208,6 +216,23 @@ describe('SDK conformance against the shell', () => {
     await expect(editor.listDirectory('/')).resolves.toEqual({
       entries: [{ path: workspace.path, kind: 'file', size: workspace.stat.size }],
     })
+    expect(editor.capabilities.workspaceFiles).toBe(true)
+    await expect(editor.exists('/notes.template.txt')).resolves.toBe(true)
+    await expect(editor.mkdir('/cache', { recursive: true })).resolves.toEqual({
+      path: '/cache',
+    })
+    const written = await editor.writeFile('/cache/derived.json', '{"ok":true}')
+    await expect(editor.stat('/cache/derived.json')).resolves.toEqual({
+      path: '/cache/derived.json',
+      kind: 'file',
+      size: 11,
+      version: written.version,
+    })
+    await expect(editor.deleteFile('/cache/derived.json')).resolves.toEqual({
+      path: '/cache/derived.json',
+    })
+    await expect(editor.deleteDirectory('/cache')).resolves.toEqual({ path: '/cache' })
+    expect(dirty).toEqual([])
 
     editor.setDirty(true)
     expect(dirty).toEqual([true])

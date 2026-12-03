@@ -635,6 +635,43 @@ describe('workspace events', () => {
     await runtime.dispose()
   })
 
+  it('publishes plugin file operations and replaces the broker on a workspace switch', async () => {
+    vi.useFakeTimers()
+    const pool = new RecordingPool()
+    const runtime = eventRuntime(
+      [
+        new MemoryWorkspaceProvider({
+          now: () => 1,
+          initialFiles: { '/a.txt': 'one' },
+          watchable: false,
+        }),
+        memoryProvider({ '/b.txt': 'two' }),
+      ],
+      pool,
+    )
+    await runtime.start()
+    await runtime.openFolder()
+    const broker = runtime.getFileOperations()
+    expect(broker).not.toBeNull()
+
+    const target = { identity: 'plugins::files', pluginId: 'files' }
+    await broker!.writeFile(target, '/cache/a.txt', new TextEncoder().encode('one'))
+    await vi.advanceTimersByTimeAsync(60)
+    expect(pool.published.at(-1)).toMatchObject({
+      topic: 'workspace/file-changed',
+      payload: { path: '/cache/a.txt', kind: 'created' },
+    })
+    expect(runtime.documents.get('/cache/a.txt')).toBeUndefined()
+
+    await runtime.openFolder()
+    await expect(
+      broker!.writeFile(target, '/cache/late.txt', new TextEncoder().encode('late')),
+    ).rejects.toMatchObject({ code: 'aborted' })
+    expect(runtime.getFileOperations()).not.toBe(broker)
+    vi.useRealTimers()
+    await runtime.dispose()
+  })
+
   it('publishes an external change and one rename on the new path', async () => {
     vi.useFakeTimers()
     const pool = new RecordingPool()

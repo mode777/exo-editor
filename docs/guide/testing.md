@@ -49,6 +49,12 @@ plus the shell text surface. The recorded acceptance path is
   and keeps the dialog open on `already-exists`. Cancelling, disabling the
   plugin or switching workspaces writes nothing. A runtime request gets the path
   and version but no automatic tab.
+- General workspace file operations require `workspace:files` and the support
+  bit. `mkdir`/`writeFile`/`deleteFile`/`deleteDirectory`/`stat` work without a
+  tab, a write opens no document and marks nothing dirty, an `expectedVersion`
+  mismatch returns `conflict`, a non-empty directory returns `not-empty`, and a
+  write over 8 MiB or over the 64 MiB budget returns `too-large` or
+  `quota-exceeded`. Switching workspaces resets quota and tracked paths.
 - Dirty state reaches the tab, Save writes exact text or bytes, a conflict
   leaves the buffer and disk intact.
 - Undo and redo reach the active writable plugin handler from the Edit menu, the
@@ -113,7 +119,10 @@ plus the shell text surface. The recorded acceptance path is
 | `incompatible-engine`                        | `engines.exo` excludes the shell                                   | Widen the range to the contract's shipped form                                    |
 | `permission-denied` on a read                | Missing `workspace:read`/`workspace:write`, or a reserved path     | Fix the manifest; never request `exo.json` or `/.exo/**`                          |
 | `not-found` / `not-a-file`                   | Wrong path or a directory                                          | Resolve relative to the open file or use an absolute workspace path               |
+| `not-empty` on a directory delete            | `deleteDirectory` is non-recursive                                 | Delete the children first or leave the directory in place                         |
 | `too-large`                                  | File or payload exceeds the advertised limit                       | Ask for a smaller file/range or show a no-editor state                            |
+| `quota-exceeded`                             | The plugin's 64 MiB workspace write budget is exhausted            | Delete tracked files or write less data this session                             |
+| `unsupported-message` on file operations     | Shell predates `workspace:files` or omits `capabilities.workspaceFiles` | Keep the prior UI and do not send the message                                |
 | `timeout` in the plugin log                  | Controller never sent `ready`, or registration never completed     | Check the SDK boot path and the frame's console                                   |
 | `unsupported-message` on a picker            | Shell predates `plugin/request-files` or omits `filePicker`        | Hide the picker action and fall back to manual path entry                         |
 | `unsupported-message` on a listing           | Shell predates `plugin/request-list` or omits `directoryListing`   | Fall back to exact-path reads and the picker                                      |
@@ -139,6 +148,9 @@ and [`docs/contracts/plugin-manifest.md`](../contracts/plugin-manifest.md).
 - [ ] The plugin does not touch storage in same-origin mode.
 - [ ] A bottom panel mounts only when its tab is active, and an editor-bound
       panel follows `editor/active` without receiving a save or write method.
+- [ ] General file operations use `workspace:files` only, work without opening a
+      tab, surface `conflict`/`not-empty`/`too-large`/`quota-exceeded` as
+      documented, and reset on a workspace switch.
 - [ ] A declared companion reveals on the active tab (after the handler is
       active for a file editor), hides when another surface becomes active, and
       stays hidden after a manual hide until the surface is opened or focused

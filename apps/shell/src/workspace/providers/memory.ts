@@ -361,7 +361,7 @@ export class MemoryWorkspaceProvider implements WorkspaceProvider {
         .filter((candidate) => pathIsUnder(candidate, target))
         .sort((a, b) => b.length - a.length)
       if (node.kind === 'directory' && descendants.length > 1 && !options.recursive) {
-        throw new WorkspaceError('io', 'The directory is not empty.', { path: target })
+        throw new WorkspaceError('not-empty', 'The directory is not empty.', { path: target })
       }
       for (const candidate of descendants) {
         this.nodes.delete(candidate)

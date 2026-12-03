@@ -3,6 +3,7 @@ import { basename, dirname } from '../workspace/paths'
 import type { FrameTransport } from './frame'
 import type { FilePickerOpenRequest, FilePickerOutcome } from './file-picker'
 import type { NewFileOutcome, NewFileRequest } from './new-file'
+import type { WorkspaceFileBroker } from './workspace-files'
 import type { EventBus } from './events'
 import type { EditorCandidate } from './registry'
 import type { SettingValues } from './settings'
@@ -94,6 +95,8 @@ export interface HandlerSessionOptions {
   onRequestFiles?: (request: FilePickerOpenRequest) => Promise<FilePickerOutcome>
   /** Open the shell-owned Save As dialog; absent means the support bit is false. */
   onRequestNewFile?: (request: NewFileRequest) => Promise<NewFileOutcome>
+  /** Shared per-workspace file-operation broker; absent means unsupported. */
+  workspaceFiles?: WorkspaceFileBroker
   onDirty: (dirty: boolean) => void
   onFailure: (failure: HandlerFailure) => void
   onVersion?: (version: string) => void
@@ -217,6 +220,7 @@ export class HandlerSession extends FrameSession {
       onActive: options.onActive,
       onRequestFiles: options.onRequestFiles,
       onRequestNewFile: options.onRequestNewFile,
+      workspaceFiles: options.workspaceFiles,
       onFailure: failure,
       onLog: options.onLog,
       onOpenFile: options.onOpenFile,

@@ -204,6 +204,26 @@ describe('consent dialog', () => {
     expect(text).toContain('including files it has not opened')
   })
 
+  it('explains broad workspace file operations', async () => {
+    const { container: rendered } = await render(
+      request({ permissions: ['workspace:read', 'workspace:files'] }),
+    )
+    const text = rendered.textContent ?? ''
+    expect(text).toContain('workspace:files')
+    expect(text).toContain('Create, replace and delete workspace files without opening them')
+    expect(text).toContain('create, replace and delete files anywhere in your workspace')
+    expect(text).not.toContain('can write to your workspace when you save')
+  })
+
+  it('keeps the save-only warning separate from file operations', async () => {
+    const { container: rendered } = await render(
+      request({ permissions: ['workspace:read', 'workspace:write'] }),
+    )
+    const text = rendered.textContent ?? ''
+    expect(text).toContain('can write to your workspace when you save')
+    expect(text).not.toContain('workspace:files')
+  })
+
   it('lists commands with their target and placements', async () => {
     const { container: rendered } = await render(
       request({

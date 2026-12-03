@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Exo fixture file operations</title>
+    <style>
+      body {
+        margin: 12px;
+        font:
+          13px system-ui,
+          sans-serif;
+      }
+      button {
+        margin: 0 8px 10px 0;
+      }
+      pre {
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+    </style>
+  </head>
+  <body>
+    <button id="files-run" type="button">Run file-operation checks</button>
+    <button id="files-concurrent" type="button">Run concurrent write check</button>
+    <button id="files-quota" type="button">Run quota check</button>
+    <pre id="observation">starting</pre>
+    <script>
+      window.EXO_FIXTURE_MODE = 'files'
+    </script>
+    <script src="editor-common.js"></script>
+  </body>
+</html>

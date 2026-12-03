@@ -313,6 +313,30 @@ describe('consent fingerprint', () => {
     ).not.toBe(await computeFingerprint(manifest({ permissions: ['workspace:read'] }), digest))
   })
 
+  it('re-prompts when workspace file operations are added', async () => {
+    const readOnly = manifest({ permissions: ['workspace:read'] })
+    const withFiles = manifest({ permissions: ['workspace:read', 'workspace:files'] })
+
+    expect(fingerprintInput(withFiles).permissions).toEqual(['workspace:files', 'workspace:read'])
+    expect(await computeFingerprint(withFiles, digest)).not.toBe(
+      await computeFingerprint(readOnly, digest),
+    )
+    expect(await computeFingerprint(readOnly, digest)).toBe(
+      await computeFingerprint(manifest({ permissions: ['workspace:read'] }), digest),
+    )
+    expect(
+      await computeFingerprint(
+        manifest({ permissions: ['workspace:write', 'workspace:read'] }),
+        digest,
+      ),
+    ).not.toBe(
+      await computeFingerprint(
+        manifest({ permissions: ['workspace:files', 'workspace:read'] }),
+        digest,
+      ),
+    )
+  })
+
   it('changes on every capability field', async () => {
     const base = await computeFingerprint(manifest(), digest)
     const variants = [

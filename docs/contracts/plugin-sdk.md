@@ -18,7 +18,7 @@ enough to ship a plugin.
 
 | Artifact                                            | Version | Packaging                                        |
 | --------------------------------------------------- | ------- | ------------------------------------------------ |
-| `packages/plugin-sdk` (`@exo/plugin-sdk`)           | `1.11.0` | Private workspace package; no runtime dependency |
+| `packages/plugin-sdk` (`@exo/plugin-sdk`)           | `1.12.0` | Private workspace package; no runtime dependency |
 | `packages/plugin-template` (`@exo/plugin-template`) | `0.1.0` | Private workspace package; built static assets   |
 
 - The SDK MAJOR equals the protocol major it speaks. `PROTOCOL_VERSION` and
@@ -36,7 +36,9 @@ enough to ship a plugin.
   the active-editor context and `editor/active`, accepts the `bottom` view
   location and adds the registration `bottomPanel` bit, and `1.11.0` adds
   `onUndoRequest()` and `onRedoRequest()` for the shell's id-less undo and redo
-  intents, all without changing the protocol major.
+  intents, and `1.12.0` adds the general workspace file-operation helpers
+  `mkdir()`, `writeFile()`, `deleteFile()`, `deleteDirectory()`, `stat()` and
+  `exists()`, all without changing the protocol major.
 - The packages are not published in v1 (D12). Consumers in this repository use
   the workspace copy. A future publication adds a built `dist` and does not
   change the message protocol.
@@ -154,6 +156,12 @@ editor.readFile(path, 'utf8' | 'binary')
 editor.requestFiles({ multiple?, directory? })
 editor.requestNewFile({ text | bytes, suggestedName?, directory? })
 editor.listDirectory(path, { cursor? })
+editor.mkdir(path, { recursive? })
+editor.writeFile(path, text | bytes, { create?, replace?, expectedVersion? })
+editor.deleteFile(path)
+editor.deleteDirectory(path)
+editor.stat(path)
+editor.exists(path)
 editor.setDirty(dirty)
 editor.requestSave()
 editor.onSaveRequest(handler)
@@ -248,6 +256,12 @@ view.readFile(path, 'utf8' | 'binary')
 view.requestFiles({ multiple?, directory? })
 view.requestNewFile({ text | bytes, suggestedName?, directory? })
 view.listDirectory(path, { cursor? })
+view.mkdir(path, { recursive? })
+view.writeFile(path, text | bytes, { create?, replace?, expectedVersion? })
+view.deleteFile(path)
+view.deleteDirectory(path)
+view.stat(path)
+view.exists(path)
 view.openFile(path)
 view.openView({ pluginId?, viewId, instanceKey?, payload? })
 view.requestPanel(panel, 'show' | 'hide' | 'toggle')
@@ -320,7 +334,42 @@ handler({ command, args? }) -> void | { ok: true } | { ok: false, message? }
   older shell omits the bit. The SDK sends no command-related message on its own;
   a plugin can keep its previous UI when the bit is false.
 
-## 7.4 Theme helper and stylesheet
+## 7.4 Workspace file operations
+
+Both clients expose the general file-operation helpers:
+
+```ts
+mkdir(path, { recursive? })                         -> { path }
+writeFile(path, text | bytes, options?)             -> { path, version }
+deleteFile(path)                                    -> { path }
+deleteDirectory(path)                               -> { path }
+stat(path)                                          -> { path, kind, size?, version? }
+exists(path)                                        -> boolean
+```
+
+- Every helper preflights `capabilities.workspaceFiles` and `workspace:files`
+  and sends one correlated message otherwise. An older shell rejects locally
+  with `unsupported-message`; a missing permission rejects with
+  `permission-denied` and no message is sent.
+- `writeFile` accepts a string, an `ArrayBuffer` or an `ArrayBufferView`. Text is
+  encoded as UTF-8 and bytes are copied without transformation. It preflights
+  the 8 MiB cap with `too-large`, and rejects both `create` and `replace` set to
+  `false` with `protocol-violation`. `expectedVersion` is passed through
+  unchanged.
+- The write defaults are upsert: `create` and `replace` are true when omitted.
+  Create-only is `{ create: true, replace: false }`; replace-only is
+  `{ create: false }`.
+- `deleteDirectory` is non-recursive and surfaces `not-empty` for a directory
+  with children. `deleteFile` surfaces `not-a-file` for a directory.
+- `stat` returns only `path`, `kind` and, for a file, `size` and `version`.
+  `exists` maps only `not-found` to `false` and rejects every other failure.
+- A view must use a `/`-rooted path; a relative path rejects locally with
+  `permission-denied` and sends no message.
+- A successful general write does not open a tab, change dirty state or use the
+  Save As dialog. It does emit `workspace/file-changed` through the shell's
+  existing event path.
+
+## 7.5 Theme helper and stylesheet
 
 `@exo/plugin-sdk/theme` is DOM-only and is not part of the DOM-free core. It
 exposes two helpers and the option types:
@@ -413,6 +462,11 @@ production build. Token names, values and usage rules are in
   the unknown location, so a plugin that declares a bottom panel must build
   against `1.10.0` or a client that accepts it. Registration
   `capabilities.bottomPanel` follows the same absence-is-false rule.
+- General workspace file operations are an additive minor (`1.12.0`). A shell
+  that predates them omits `capabilities.workspaceFiles`; the SDK treats absence
+  as false and every helper rejects locally with `unsupported-message`. The new
+  `workspace:files` permission is independent of `workspace:write`; an existing
+  plugin that does not declare it keeps its API behavior and consent record.
 - A deprecated SDK export remains functional for the rest of the current major,
   carries an `@deprecated` note with its replacement and is removed only at the
   next major.
@@ -453,8 +507,8 @@ to `/exo-editor/code-plugin/` after the same shell checks.
 ## 11. Conformance and isolation
 
 - `apps/shell/src/plugins/sdk-conformance.test.ts` runs the SDK handshake,
-  registration, editor and event clients against the real
-  `RegistrationSession` and `HandlerSession` with the shell's frame test
+  registration, editor, event and workspace file-operation clients against the
+  real `RegistrationSession` and `HandlerSession` with the shell's frame test
   transport.
 - The suite includes wrong-origin, wrong-source, wrong-mode, wrong-session and
   unsupported-version cases; each fails closed and leaves the shell state

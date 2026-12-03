@@ -98,6 +98,8 @@ export function permissionLabel(permission: PluginPermission): string {
       return 'Save workspace files when asked'
     case 'workspace:list':
       return 'List one directory level when asked'
+    case 'workspace:files':
+      return 'Create, replace and delete workspace files'
     case 'events:subscribe':
       return 'Receive workspace events'
   }

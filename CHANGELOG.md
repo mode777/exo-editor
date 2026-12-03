@@ -3,6 +3,47 @@
 All notable changes to Exo Editor are recorded here. The version axes and the
 release process are in [`docs/releases.md`](./docs/releases.md).
 
+## [0.14.0] - 2026-12-03
+
+Additive post-release update: general workspace file operations for plugins.
+
+### Added
+
+- The separate `workspace:files` permission for plugin general file operations.
+  It requires `workspace:read`, is independent of `workspace:write` and
+  `requestNewFile`, and re-prompts through the existing sorted-permission
+  fingerprint.
+- `mkdir`, `writeFile`, `deleteFile`, `deleteDirectory`, `stat` and `exists` on
+  editor and view clients, with correlated `plugin/mkdir`,
+  `plugin/write-file`, `plugin/delete-file`, `plugin/delete-directory` and
+  `plugin/stat` messages and the `capabilities.workspaceFiles` support bit.
+- `writeFile` create/replace/upsert modes, `expectedVersion` conflict detection,
+  atomic provider replacement and UTF-8 or exact bytes. Written files never open
+  a tab, mark a document dirty or use the Save As dialog.
+- Non-recursive `deleteDirectory` with the new stable `not-empty` error.
+- An 8 MiB per-file write cap and a 64 MiB live-byte budget per plugin identity
+  and workspace, with `too-large` and `quota-exceeded`; mutations are serialized
+  per plugin and quota resets on workspace switch.
+- `workspace/file-changed` and targeted `shell/file-changed` for successful
+  plugin mutations, using the existing event path.
+- Consent copy that names create, replace and delete across every non-reserved
+  workspace path, plus author-guide, security-review, fixture and skill coverage.
+
+### Compatibility
+
+- Shell: `0.14.0`
+- Protocol: `1`
+- Manifest schema: `1`
+- Marketplace feed schema: `1`
+- SDK: `1.12.0`
+
+### Breaking
+
+- None for existing plugins. No existing message, permission meaning, manifest
+  field, consent-fingerprint input or sandbox changes. A manifest that adds
+  `workspace:files` needs fresh consent; a shell without the permission reports
+  `incompatible-engine` when the manifest's `engines.exo` range excludes it.
+
 ## [0.13.0] - 2026-11-28
 
 Additive post-release update: shell Undo/Redo for plugin editors.

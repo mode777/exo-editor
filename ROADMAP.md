@@ -1039,6 +1039,19 @@ within 184,665/186,000 JS and 14,456/14,600 CSS gzip bytes. The change is
 archived as `2026-11-28-plugin-editor-undo-redo` with its deltas synced into the
 main specs.
 
+**Follow-up (2026-12-03):** the post-layer-10 change `plugin-workspace-files`
+adds the separate `workspace:files` permission and general plugin file
+operations: `mkdir`, `writeFile`, `deleteFile`, `deleteDirectory`, `stat` and
+`exists`, with correlated protocol messages and `capabilities.workspaceFiles`.
+Writes are create/replace/upsert, map `expectedVersion` to the provider's
+conditional write, never open a tab or mark a document dirty, and emit
+`workspace/file-changed`. The shell enforces an 8 MiB per-file cap, a 64 MiB
+per-plugin workspace budget, non-recursive directory deletion with `not-empty`,
+path/reserved-path containment and a stable permission-denied path. Shell
+`0.14.0`, SDK `1.12.0`, protocol `1` and manifest schema `1`; adding the
+permission re-prompts consent. The fixture adds a `*.files.txt` file-operation
+page; deployed verification is recorded here after the Pages deploy.
+
 ---
 
 ## Deferred beyond v1

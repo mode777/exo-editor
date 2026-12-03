@@ -83,6 +83,10 @@ Ask before scaffolding:
   segment and `**` across segments; no braces, no negation.
 - Read-only or read-write (`workspace:write` implies read; ask only for what is
   used - extra permissions re-prompt every user's consent).
+- Whether it maintains derived workspace files such as a cache. This needs
+  `workspace:files` plus `workspace:read`; it is separate from `workspace:write`,
+  can create/replace/delete any non-reserved workspace file, and uses
+  `engines.exo` at or above `0.14.0`.
 - Hidden handler (default, headless transform) or a visible editor surface
   (`rendering: "frame"` - the iframe is displayed in the document area, while
   tabs, breadcrumbs, Save and notices stay shell-owned).
@@ -187,7 +191,9 @@ Notes:
   that excludes the shell version fails as `incompatible-engine`.
 - `permissions`: `workspace:read` unless the editor saves; `workspace:write`
   implies read; add `events:subscribe` only if you consume events. A file editor
-  requires at least `workspace:read`.
+  requires at least `workspace:read`. Add `workspace:files` only when the plugin
+  maintains derived files without a document Save As; it requires read and is
+  separate from `workspace:write`. Set `engines.exo` to `>=0.14.0` when using it.
 - `priority`: higher wins when several plugins match the same file; declaration
   order breaks ties.
 - `rendering`: omit for the default `"hidden"`; `"frame"` displays the sandboxed
@@ -362,6 +368,30 @@ input {
   `data-theme` attribute. For a standalone plugin, the SDK sheet is smaller and
   covers high contrast.
 
+## Optional - Maintain derived workspace files
+
+If the plugin needs its own cache, declare `workspace:files` and use the SDK
+helpers; do not invent a cache API or post messages by hand.
+
+```ts
+if (editor.capabilities.workspaceFiles) {
+  await editor.mkdir('/.my-plugin/cache', { recursive: true })
+  const wrote = await editor.writeFile('/.my-plugin/cache/index.json', '{"v":1}')
+  await editor.writeFile('/.my-plugin/cache/index.json', '{"v":2}', {
+    expectedVersion: wrote.version,
+  })
+  if (await editor.exists('/.my-plugin/cache/stale.json')) {
+    await editor.deleteFile('/.my-plugin/cache/stale.json')
+  }
+  await editor.deleteDirectory('/.my-plugin/cache/empty')
+}
+```
+
+The permission covers every non-reserved workspace path, not only the cache.
+`writeFile` defaults to upsert, `deleteDirectory` only removes empty directories,
+and the shell caps writes at 8 MiB per file and 64 MiB per plugin per workspace.
+There is no special cache namespace or cleanup API.
+
 ## Step 6 - Local test against the deployed shell
 
 Do not clone or run the shell; the deployed shell is the test surface.
@@ -444,6 +474,10 @@ Then:
 - [ ] Dirty reaches the tab; Save writes the exact text/bytes; a conflicting
       external write leaves the buffer and disk intact and the tab dirty.
 - [ ] An external change is visible and never silently replaces a dirty buffer.
+- [ ] If the plugin maintains derived files, `workspace:files` operations create,
+      replace and delete without opening a tab or marking a document dirty; a
+      stale `expectedVersion` returns `conflict`, a non-empty directory returns
+      `not-empty`, and a workspace switch resets quota and tracked paths.
 - [ ] Toggling the shell theme updates the visible page without reopening the
       file: background, text, inputs, focus ring, selection and scrollbars follow
       in both dark and light, and the editor library's own theme follows.
@@ -467,6 +501,9 @@ Then:
 | `permission-denied` on read  | Missing permission, or reserved path     | Fix the manifest; never request `exo.json` or `/.exo/**`                 |
 | `not-found` / `not-a-file`   | Wrong path                               | Resolve relative to `editor.file.path` or use an absolute workspace path |
 | `too-large`                  | File/payload over the advertised cap     | Check `editor.limits`; show a no-editor state                            |
+| `quota-exceeded`             | 64 MiB plugin workspace write budget     | Delete tracked files or write less this session                          |
+| `not-empty`                  | `deleteDirectory` is non-recursive       | Delete the children first or leave the directory                         |
+| `unsupported-message` on files | Shell predates `workspace:files`       | Hide the cache UI; keep the prior behavior                               |
 | `timeout` in the plugin log  | Controller never sent ready or completed | Check the frame console and the SDK boot path                            |
 | `protocol-violation`         | Hand-written protocol code               | Remove it; use the SDK                                                   |
 | Manifest rejected, no frame  | Unknown field or invalid page            | Validate against the schema; keep fields exact                           |

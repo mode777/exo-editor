@@ -16,7 +16,7 @@ checklist item performed manually against the deployed site.
 | 10k-entry directory listing | 3,000 ms total, 1,000 ms longest task | Expand a directory with 10,000 entries and measure until every row is painted |
 | 1 MiB file open | 1,000 ms | Shell text surface and reference code plugin, from activating the file to the editable surface |
 | 1 MiB file save | 1,000 ms | Shell text surface and reference code plugin, from Save to the shell's success state |
-| Shell bundle (JS) | 186,000 gzip bytes | `npm run budget` / CI `Bundle budget` |
+| Shell bundle (JS) | 190,000 gzip bytes | `npm run budget` / CI `Bundle budget` |
 | Shell bundle (CSS) | 14,600 gzip bytes | `npm run budget` / CI `Bundle budget` |
 
 These are release ceilings, not product SLOs. They are intentionally generous
@@ -174,6 +174,12 @@ CI steps are `node apps/shell/scripts/check-bundle-budget.mjs apps/shell/dist
 apps/shell/budget.json` in the `verify` job. A change that needs a larger budget
 must update the file and explain why in the change; the runtime budgets above are
 independent of it.
+
+The `plugin-workspace-files` change raises the JS ceiling from 186,000 to
+190,000 gzip bytes. The shared per-plugin file-operation broker, five message
+paths, permission/consent copy and SDK types measure 188,269 JS gzip bytes
+before the plugin copies, leaving 1,731 bytes of headroom; CSS is unchanged at
+14,456 of 14,600.
 
 The `plugin-file-picker` change raises the JS ceiling from 152,000 to 154,000
 gzip bytes. The shell-owned picker dialog, its controller and the handler

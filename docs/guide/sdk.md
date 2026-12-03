@@ -147,6 +147,32 @@ that is the live target of a command may call it without owning DOM focus; the
 grant ends with the command result or timeout and does not move focus. Manifest
 templates are registered separately with `registration.registerNewFile(id)`.
 
+To maintain derived workspace files, declare `workspace:read` and
+`workspace:files`:
+
+```ts
+if (editor.capabilities.workspaceFiles) {
+  await editor.mkdir('/cache/generators', { recursive: true })
+  const wrote = await editor.writeFile('/cache/generators/index.json', '{"version":1}')
+  await editor.writeFile('/cache/generators/index.json', '{"version":2}', {
+    expectedVersion: wrote.version,
+  })
+  if (await editor.exists('/cache/generators/stale.json')) {
+    await editor.deleteFile('/cache/generators/stale.json')
+  }
+  const metadata = await editor.stat('/cache/generators/index.json')
+  await editor.deleteDirectory('/cache/generators/empty')
+}
+```
+
+`writeFile` accepts text, `ArrayBuffer` or an `ArrayBufferView` and defaults to
+upsert. Use `{ create: true, replace: false }` for create-only and
+`{ create: false }` for replace-only. The helpers preflight the support bit and
+permission, cap a write at 8 MiB and never open a tab or change dirty state.
+`deleteDirectory` only removes an empty directory; `exists` maps only
+`not-found` to `false`. See [workspace files](./files.md) for the security
+tradeoff.
+
 Rules the SDK enforces for you:
 
 - `shell/init` must echo the fragment's session and mode before any payload is

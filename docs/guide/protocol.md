@@ -64,6 +64,15 @@ instance plus the session echo, not the origin string.
   Only an active, visible frame that is focused or the target of a live command
   invocation may ask, and only one dialog exists per shell. The shell does not
   open the file; call `open-file` if that is useful.
+- Files: `plugin/mkdir`, `plugin/write-file`, `plugin/delete-file`,
+  `plugin/delete-directory` and `plugin/stat` are the general workspace
+  operations. They require `workspace:files` and
+  `capabilities.workspaceFiles`; a view must use `/`-rooted paths. A write is
+  create/replace by default, maps `expectedVersion` to the conditional write and
+  never opens a tab or changes dirty state. Deleting a directory is
+  non-recursive and reports `not-empty`. The shell caps a write at 8 MiB and a
+  plugin at 64 MiB of live bytes per workspace. See [workspace files](./files.md)
+  and the [protocol contract](../contracts/plugin-protocol.md#524-general-workspace-file-operations).
 - Dirty: the plugin reports `plugin/dirty`. The shell never infers it from
   content.
 - Save: the shell sends `shell/request-save`; the handler replies with

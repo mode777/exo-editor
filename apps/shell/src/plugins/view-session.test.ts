@@ -12,6 +12,7 @@ import {
   type SessionFailure,
 } from './frame-session'
 import { ViewSession, type ViewSessionOptions } from './view-session'
+import { WorkspaceFileBroker } from './workspace-files'
 
 const SHELL_ORIGIN = 'https://editor.example.com'
 const PLUGIN_ORIGIN = 'https://plugins.example.com'
@@ -52,6 +53,7 @@ async function start(overrides: Partial<ViewSessionOptions> = {}): Promise<Start
   const openedViews: OpenViewIntent[] = []
   const panels: PanelIntent[] = []
   const state = { visible: true }
+  const workspaceFiles = new WorkspaceFileBroker({ session })
   const options: ViewSessionOptions = {
     plugin: {
       identity: IDENTITY,
@@ -79,6 +81,7 @@ async function start(overrides: Partial<ViewSessionOptions> = {}): Promise<Start
     events: new EventBus(),
     maxFileSize: 10 * 1024 * 1024,
     maxRequestBytes: 16 * 1024 * 1024,
+    workspaceFiles,
     createSessionId: () => 'view-1',
     onRequestFiles: async () => ({ ok: true, paths: ['/notes.txt'] }),
     onOpenFile: async (request) => {
@@ -161,6 +164,43 @@ describe('view session', () => {
     expect(url.hash).toContain('exo-session=view-1')
     expect(context.frame.options.sandbox).toBe('allow-scripts allow-same-origin')
     expect(context.transport.frames).toHaveLength(1)
+  })
+
+  it('advertises workspaceFiles and requires a rooted path for file operations', async () => {
+    const context = await start({
+      plugin: {
+        identity: IDENTITY,
+        pluginId: 'com.example.viewer',
+        pluginName: 'Viewer',
+        pluginVersion: '1.0.0',
+        origin: PLUGIN_ORIGIN,
+        permissions: ['workspace:read', 'workspace:files'],
+      },
+    })
+    ready(context)
+    expect(posted(context.frame, 'shell/init')?.payload).toMatchObject({
+      capabilities: { workspaceFiles: true },
+    })
+
+    send(context, 'plugin/mkdir', { path: 'cache', recursive: true }, 'mkdir-relative')
+    await vi.waitFor(() => {
+      expect(
+        (
+          context.frame.posted
+            .map((entry) => entry.message as { type?: string; replyTo?: string; payload?: unknown })
+            .find(
+              (message) => message.type === 'shell/error' && message.replyTo === 'mkdir-relative',
+            )?.payload as { code?: string } | undefined
+        )?.code,
+      ).toBe('permission-denied')
+    })
+
+    send(context, 'plugin/mkdir', { path: '/cache', recursive: true }, 'mkdir-rooted')
+    await vi.waitFor(() => {
+      expect(postedReply(context.frame, 'shell/mkdir-result', 'mkdir-rooted')?.payload).toEqual({
+        path: '/cache',
+      })
+    })
   })
 
   it('uses the stricter sandbox for a same-origin plugin', async () => {

@@ -290,7 +290,7 @@ describe('stratofold provider writes and mutations', () => {
     const { provider } = providerFor(server)
     const handle = await provider.open()
 
-    await expect(handle.remove('/docs')).rejects.toMatchObject({ code: 'io' })
+    await expect(handle.remove('/docs')).rejects.toMatchObject({ code: 'not-empty' })
     expect(server.readText('docs/a.txt')).toBe('a')
 
     await handle.remove('/docs', { recursive: true })

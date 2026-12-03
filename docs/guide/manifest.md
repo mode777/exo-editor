@@ -91,6 +91,13 @@ Each `contributes.fileEditors` entry maps a glob to a handler page:
 A file editor contribution requires `workspace:read` or `workspace:write`.
 `workspace:write` implies read.
 
+`workspace:files` is a separate write permission for [general workspace file
+operations](./files.md): it allows `mkdir`, `writeFile`, `deleteFile`,
+`deleteDirectory`, `stat` and `exists` without opening a document or using the
+Save As dialog. It requires `workspace:read`, does not imply `workspace:write`,
+and applies to every non-reserved workspace path. A manifest that uses it should
+set `engines.exo` to a range that includes `0.14.0`.
+
 ## Panels and content views
 
 Besides file editors, a manifest can declare side-bar panels, a bottom panel and

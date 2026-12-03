@@ -338,6 +338,32 @@ describe('manifest validation', () => {
     ).toBe(true)
   })
 
+  it('accepts workspace:files with read and rejects it alone or duplicated', () => {
+    const valid = validate({ permissions: ['workspace:read', 'workspace:files'] })
+    expect(valid.ok).toBe(true)
+    if (valid.ok) {
+      expect(valid.manifest.permissions).toEqual(['workspace:read', 'workspace:files'])
+    }
+
+    expect(errorOf(validate({ permissions: ['workspace:files'] }))).toMatchObject({
+      code: 'invalid-manifest',
+      field: '/permissions',
+    })
+    expect(errorOf(validate({ permissions: ['workspace:write', 'workspace:files'] })).field).toBe(
+      '/permissions',
+    )
+    expect(
+      errorOf(validate({ permissions: ['workspace:read', 'workspace:files', 'workspace:files'] }))
+        .field,
+    ).toBe('/permissions/2')
+    expect(
+      validate({ permissions: ['workspace:read', 'workspace:files', 'workspace:write'] }).ok,
+    ).toBe(true)
+    expect(
+      validate({ permissions: ['workspace:read', 'workspace:files', 'workspace:list'] }).ok,
+    ).toBe(true)
+  })
+
   it('accepts a configuration contribution with all supported setting types', () => {
     const result = validate(
       withConfiguration({

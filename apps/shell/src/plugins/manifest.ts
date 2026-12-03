@@ -51,6 +51,7 @@ export const PLUGIN_PERMISSIONS = [
   'workspace:read',
   'workspace:write',
   'workspace:list',
+  'workspace:files',
   'events:subscribe',
 ] as const
 export const MANIFEST_SETTING_TYPES = ['boolean', 'string', 'number'] as const
@@ -83,6 +84,11 @@ export function hasWorkspaceWrite(permissions: PluginPermission[]): boolean {
 /** Listing is a separate permission; the manifest validator requires read too. */
 export function hasWorkspaceList(permissions: PluginPermission[]): boolean {
   return permissions.includes('workspace:list')
+}
+
+/** General file operations are separate from open-document saves and creation. */
+export function hasWorkspaceFiles(permissions: PluginPermission[]): boolean {
+  return permissions.includes('workspace:files')
 }
 
 export function hasEventsSubscribe(permissions: PluginPermission[]): boolean {
@@ -425,6 +431,12 @@ function parsePermissions(value: unknown): PluginPermission[] | ManifestIssue {
     return issue('invalid-manifest', {
       field: '/permissions',
       message: 'workspace:list requires workspace:read.',
+    })
+  }
+  if (seen.has('workspace:files') && !seen.has('workspace:read')) {
+    return issue('invalid-manifest', {
+      field: '/permissions',
+      message: 'workspace:files requires workspace:read.',
     })
   }
   return permissions

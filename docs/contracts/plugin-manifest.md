@@ -200,7 +200,7 @@ rather than overwriting an external edit.
 | `icon` | string | no | Relative to the manifest. `https` absolute also allowed. Rendered only after validation; failures are ignored. |
 | `engines.exo` | string | yes | SemVer range. The shell refuses a plugin whose range excludes its version. |
 | `runtime.entry` | string | yes | Relative HTML path to the controller document, loaded as a hidden registration iframe. No query, fragment or `..` segment. Must share the manifest's origin. Its directory is the plugin root: every other page the plugin loads must be a sibling or descendant of it. |
-| `permissions` | array | yes | Subset of `workspace:read`, `workspace:write`, `workspace:list`, `events:subscribe`. No duplicates. `workspace:write` and `workspace:list` require `workspace:read`. A `contributes.fileEditors` entry requires `workspace:read` or `workspace:write`; registrations from a plugin without either are rejected with `permission-denied`. `workspace:list` additionally allows one directory level per `plugin/request-list` and re-prompts an already-approved reader when added. |
+| `permissions` | array | yes | Subset of `workspace:read`, `workspace:write`, `workspace:list`, `workspace:files`, `events:subscribe`. No duplicates. `workspace:write`, `workspace:list` and `workspace:files` require `workspace:read`. A `contributes.fileEditors` entry requires `workspace:read` or `workspace:write`; registrations from a plugin without either are rejected with `permission-denied`. `workspace:list` additionally allows one directory level per `plugin/request-list`. `workspace:files` allows general workspace mutations and stats through the file-operation messages and re-prompts an already-approved plugin when added; it neither grants nor requires `workspace:write`. |
 | `contributes.fileEditors` | array | no | Maximum 20. Each entry: `glob` (required), `entry` (required, relative HTML URL for the per-document iframe, inside the plugin root), `label` (required, 1-40 chars), `priority` (integer -100..100, default 0), `rendering` (`"hidden"` or `"frame"`, default `"hidden"`), and optional `companionPanels` (1-3 panel ids; see section 3.2). Every editor entry uses the entry-resolution rules in section 4 and requires `workspace:read` or `workspace:write`. |
 | `contributes.panels` | array | no | Maximum 8 across all locations. Each entry: `id` (required, `^[a-z0-9][a-z0-9.-]{0,63}$`, unique among panels), `title` (required, 1-80 chars), `icon` (optional Codicon name, 1-40 chars, `^[a-z0-9-]+$`), `location` (`"primary"`, `"secondary"` or `"bottom"`), and `entry` (required, relative HTML page inside the plugin root). See section 3.2. |
 | `contributes.contentViews` | array | no | Maximum 16. Each entry: `id` (required, same id rule and unique among content views), `title` (required, 1-80 chars), `entry` (required, relative HTML page inside the plugin root), and optional `companionPanels` (1-3 panel ids) or the legacy `companionPanel` alias (one panel id). A content view opens as a read-only tab and may reveal its companions. See section 3.2. |
@@ -596,9 +596,14 @@ different origin is a different plugin.
 - Whether each editor renders its own frame or stays headless.
 - The requested permissions in plain language, including directory listing as
   permission to list folder contents and file names in the workspace, including
-  files the plugin has not opened.
+  files the plugin has not opened, and general file operations as permission to
+  create, replace and delete workspace files outside the open-document save flow
+  and the Save As dialog.
 - The declared file-editor glob patterns and labels.
-- Whether the plugin can write to the workspace.
+- Whether the plugin can write to the workspace when saving and whether it can
+  create, replace and delete workspace files outside that flow. The general
+  file-operation warning states that the permission covers every non-reserved
+  workspace path the plugin can reach, not only a cache directory.
 - Whether the plugin can ask to open files or views when the user invokes it.
 - Whether the plugin shares the shell origin. In that case the dialog states that
   it runs without storage access and cannot be isolated by origin.
@@ -641,10 +646,13 @@ fingerprint in the same change, or consent would silently cover behaviour the
 user never saw. Panels, content views, commands and new-file templates only
 change what the user can invoke or confirm, so they are a deliberate exclusion,
 recorded in the security review.
-`workspace:list` is a separate permission for this reason: a plugin that
-previously declared only `workspace:read` gains a different sorted permissions
-input when it adds listing, so it re-prompts, while a read-only plugin keeps its
-stored consent.
+`workspace:list` and `workspace:files` are separate permissions for this reason:
+a plugin that previously declared only `workspace:read` gains a different sorted
+permissions input when it adds either, so it re-prompts, while a read-only
+plugin keeps its stored consent. `workspace:files` is not folded into
+`workspace:write` because the consent disclosure differs: save writes only the
+open document, while general file operations can create, replace and delete
+other paths.
 
 ### Storage
 
@@ -679,10 +687,10 @@ interface ConsentRecord {
   UI that can explain new fields.
 - `engines.exo` is checked against the shell version. A plugin that requires a
   newer shell is listed as incompatible rather than attempted. A manifest that
-  uses `workspace:list` should set a range that includes a listing-capable shell;
-  the shell checks `engines.exo` before the permission vocabulary, so an older
-  shell reports `incompatible-engine` instead of rejecting a correctly versioned
-  plugin as `invalid-manifest`.
+  uses `workspace:list` or `workspace:files` should set a range that includes a
+  shell that supports the permission; the shell checks `engines.exo` before the
+  permission vocabulary, so an older shell reports `incompatible-engine` instead
+  of rejecting a correctly versioned plugin as `invalid-manifest`.
 - The protocol version is separate from both and is negotiated in the handshake
   (see [`plugin-protocol.md`](./plugin-protocol.md)).
 - The SDK does not parse, validate or rewrite a manifest, and it does not infer

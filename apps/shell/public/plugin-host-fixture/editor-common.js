@@ -25,6 +25,8 @@
     listReads: [],
     pendingListRead: null,
     listStarted: false,
+    files: { actions: [], running: false, started: false },
+    fileOperations: 0,
     local: { subscription: null, published: [], events: [] },
     instanceId: null,
     activeEditor: null,
@@ -45,10 +47,12 @@
     errors: [],
   }
 
+  const filePending = new Map()
+
   function render() {
     state.origin = location.origin
     observation.textContent = JSON.stringify(state)
-    document.title = `Exo fixture ${fixtureMode} ${state.phase} events:${state.events.length} picks:${state.picks.length} lists:${state.lists.length} local:${state.local.events.length} history:${state.historyActions.length}`
+    document.title = `Exo fixture ${fixtureMode} ${state.phase} events:${state.events.length} picks:${state.picks.length} lists:${state.lists.length} files:${state.files.actions.length} local:${state.local.events.length} history:${state.historyActions.length}`
   }
 
   function post(type, payload, replyTo, id) {
@@ -106,6 +110,195 @@
       replyTo === 'list-big-2' ||
       listProbes.some((probe) => probe.id === replyTo)
     )
+  }
+
+  function fileRequest(type, payload) {
+    state.fileOperations += 1
+    const id = `files-${state.fileOperations}`
+    return new Promise((resolve, reject) => {
+      filePending.set(id, { resolve, reject })
+      post(type, payload, undefined, id)
+    })
+  }
+
+  async function recordFileAction(name, action) {
+    try {
+      const value = await action()
+      state.files.actions.push({ name, ok: true, value })
+      render()
+      return value
+    } catch (error) {
+      state.files.actions.push({
+        name,
+        ok: false,
+        code: error && error.code ? error.code : String(error),
+      })
+      render()
+      return undefined
+    }
+  }
+
+  async function runFileChecks() {
+    if (fixtureMode !== 'files' || state.files.running) return
+    state.files.running = true
+    state.files.started = true
+    const base = '/fixture-files'
+    const data = `${base}/data.txt`
+
+    await recordFileAction('mkdir', () =>
+      fileRequest('plugin/mkdir', { path: base, recursive: true }),
+    )
+    await recordFileAction('mkdir-recursive', () =>
+      fileRequest('plugin/mkdir', { path: `${base}/nested/deep`, recursive: true }),
+    )
+    const created = await recordFileAction('create', () =>
+      fileRequest('plugin/write-file', {
+        path: data,
+        text: 'v1',
+        create: true,
+        replace: false,
+      }),
+    )
+    await recordFileAction('replace', () =>
+      fileRequest('plugin/write-file', {
+        path: data,
+        text: 'v2',
+        expectedVersion: created && created.version,
+      }),
+    )
+    await recordFileAction('create-only-collision', () =>
+      fileRequest('plugin/write-file', {
+        path: data,
+        text: 'nope',
+        create: true,
+        replace: false,
+      }),
+    )
+    await recordFileAction('conflict', () =>
+      fileRequest('plugin/write-file', {
+        path: data,
+        text: 'stale',
+        expectedVersion: created && created.version,
+      }),
+    )
+    await recordFileAction('stat-file', () => fileRequest('plugin/stat', { path: data }))
+    await recordFileAction('exists-true', () => fileRequest('plugin/stat', { path: data }))
+    await recordFileAction('exists-false', () =>
+      fileRequest('plugin/stat', { path: `${base}/missing` }),
+    )
+    await recordFileAction('write-child', () =>
+      fileRequest('plugin/write-file', {
+        path: `${base}/nested/deep/child.txt`,
+        text: 'child',
+      }),
+    )
+    await recordFileAction('delete-non-empty', () =>
+      fileRequest('plugin/delete-directory', { path: `${base}/nested` }),
+    )
+    await recordFileAction('delete-file', () =>
+      fileRequest('plugin/delete-file', { path: `${base}/nested/deep/child.txt` }),
+    )
+    await recordFileAction('delete-empty-deep', () =>
+      fileRequest('plugin/delete-directory', { path: `${base}/nested/deep` }),
+    )
+    await recordFileAction('delete-empty-nested', () =>
+      fileRequest('plugin/delete-directory', { path: `${base}/nested` }),
+    )
+    await recordFileAction('delete-data', () => fileRequest('plugin/delete-file', { path: data }))
+    await recordFileAction('delete-base', () =>
+      fileRequest('plugin/delete-directory', { path: base }),
+    )
+    state.files.running = false
+    render()
+  }
+
+  async function runConcurrentFileChecks() {
+    if (fixtureMode !== 'files' || state.files.running) return
+    state.files.running = true
+    const base = '/fixture-files'
+    const data = `${base}/concurrent.txt`
+    await recordFileAction('concurrent-mkdir', () =>
+      fileRequest('plugin/mkdir', { path: base, recursive: true }),
+    )
+    const created = await recordFileAction('concurrent-create', () =>
+      fileRequest('plugin/write-file', { path: data, text: 'start' }),
+    )
+    const results = await Promise.allSettled([
+      fileRequest('plugin/write-file', {
+        path: data,
+        text: 'first',
+        expectedVersion: created && created.version,
+      }),
+      fileRequest('plugin/write-file', {
+        path: data,
+        text: 'second',
+        expectedVersion: created && created.version,
+      }),
+    ])
+    state.files.actions.push({
+      name: 'concurrent-results',
+      ok: results.filter((result) => result.status === 'fulfilled').length === 1,
+      value: results.map((result) =>
+        result.status === 'fulfilled'
+          ? { ok: true, version: result.value && result.value.version }
+          : { ok: false, code: result.reason && result.reason.code },
+      ),
+    })
+    render()
+    await recordFileAction('concurrent-delete', () =>
+      fileRequest('plugin/delete-file', { path: data }),
+    )
+    await recordFileAction('concurrent-delete-base', () =>
+      fileRequest('plugin/delete-directory', { path: base }),
+    )
+    state.files.running = false
+    render()
+  }
+
+  async function runQuotaFileChecks() {
+    if (fixtureMode !== 'files' || state.files.running) return
+    state.files.running = true
+    const base = '/fixture-files-quota'
+    await recordFileAction('quota-mkdir', () =>
+      fileRequest('plugin/mkdir', { path: base, recursive: true }),
+    )
+    for (let index = 0; index < 9; index += 1) {
+      await recordFileAction(`quota-write-${index + 1}`, () =>
+        fileRequest('plugin/write-file', {
+          path: `${base}/${index + 1}.bin`,
+          bytes: new ArrayBuffer(8 * 1024 * 1024),
+        }),
+      )
+      if (state.files.actions.at(-1) && state.files.actions.at(-1).code === 'quota-exceeded') break
+    }
+    for (let index = 0; index < 8; index += 1) {
+      await recordFileAction(`quota-delete-${index + 1}`, () =>
+        fileRequest('plugin/delete-file', { path: `${base}/${index + 1}.bin` }),
+      )
+    }
+    await recordFileAction('quota-delete-base', () =>
+      fileRequest('plugin/delete-directory', { path: base }),
+    )
+    state.files.running = false
+    render()
+  }
+
+  function onFileOperationResult(type, replyTo, payload) {
+    const pending = filePending.get(replyTo)
+    if (!pending) return false
+    filePending.delete(replyTo)
+    pending.resolve(payload)
+    return true
+  }
+
+  function onFileOperationError(replyTo, payload) {
+    const pending = filePending.get(replyTo)
+    if (!pending) return false
+    filePending.delete(replyTo)
+    const error = new Error(payload && payload.code ? payload.code : 'internal')
+    error.code = payload && payload.code ? payload.code : 'internal'
+    pending.reject(error)
+    return true
   }
 
   function onListResult(replyTo, payload) {
@@ -487,6 +680,12 @@
       case 'shell/list-result':
         onListResult(data.replyTo, data.payload || {})
         break
+      case 'shell/mkdir-result':
+      case 'shell/write-result':
+      case 'shell/delete-result':
+      case 'shell/stat-result':
+        if (onFileOperationResult(data.type, data.replyTo, data.payload || {})) break
+        break
       case 'shell/request-save':
         onSave(data.id)
         break
@@ -534,6 +733,7 @@
       case 'shell/error':
         state.errors.push(Object.assign({ replyTo: data.replyTo || null }, data.payload || {}))
         render()
+        if (onFileOperationError(data.replyTo, data.payload || {})) break
         if (fixtureMode === 'list' && isListProbe(data.replyTo)) nextListProbe()
         break
     }
@@ -547,6 +747,15 @@
   if (fixtureMode === 'local-events') {
     const publish = document.getElementById('publish')
     if (publish) publish.addEventListener('click', publishLocal)
+  }
+
+  if (fixtureMode === 'files') {
+    const run = document.getElementById('files-run')
+    if (run) run.addEventListener('click', runFileChecks)
+    const concurrent = document.getElementById('files-concurrent')
+    if (concurrent) concurrent.addEventListener('click', runConcurrentFileChecks)
+    const quota = document.getElementById('files-quota')
+    if (quota) quota.addEventListener('click', runQuotaFileChecks)
   }
 
   render()

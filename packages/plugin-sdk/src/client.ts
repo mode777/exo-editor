@@ -7,6 +7,7 @@ import {
   MAX_LOCAL_EVENT_BYTES,
   MAX_NEW_FILE_BYTES,
   MAX_VIEW_PAYLOAD_BYTES,
+  MAX_WORKSPACE_FILE_BYTES,
   isEventTopic,
   isLocalEventTopic,
   isPlainObject,
@@ -33,6 +34,9 @@ import {
   type ShellInit,
   type TextFileContent,
   type CommandHandler,
+  type WorkspaceFileStat,
+  type WorkspaceFileWriteOptions,
+  type WorkspaceFileWriteResult,
 } from './protocol'
 
 export type DisposeListener = (reason: DisposeReason) => void
@@ -114,6 +118,55 @@ function parseDirectoryPage(payload: unknown): DirectoryPage | null {
   }
 }
 
+function parsePathResult(payload: unknown): { path: string } | null {
+  if (
+    !isPlainObject(payload) ||
+    typeof payload.path !== 'string' ||
+    Object.keys(payload).length !== 1
+  ) {
+    return null
+  }
+  return { path: payload.path }
+}
+
+function parseWriteResult(payload: unknown): WorkspaceFileWriteResult | null {
+  if (
+    !isPlainObject(payload) ||
+    typeof payload.path !== 'string' ||
+    typeof payload.version !== 'string' ||
+    Object.keys(payload).some((key) => key !== 'path' && key !== 'version')
+  ) {
+    return null
+  }
+  return { path: payload.path, version: payload.version }
+}
+
+function parseWorkspaceFileStat(payload: unknown): WorkspaceFileStat | null {
+  if (!isPlainObject(payload) || typeof payload.path !== 'string') return null
+  if (payload.kind === 'directory') {
+    if (Object.keys(payload).some((key) => key !== 'path' && key !== 'kind')) return null
+    return { path: payload.path, kind: 'directory' }
+  }
+  if (payload.kind !== 'file') return null
+  if (
+    Object.keys(payload).some(
+      (key) => key !== 'path' && key !== 'kind' && key !== 'size' && key !== 'version',
+    )
+  ) {
+    return null
+  }
+  if (typeof payload.size !== 'number' || !Number.isFinite(payload.size) || payload.size < 0) {
+    return null
+  }
+  if (typeof payload.version !== 'string') return null
+  return {
+    path: payload.path,
+    kind: 'file',
+    size: payload.size,
+    version: payload.version,
+  }
+}
+
 function parseEvent(payload: unknown): ShellEvent | null {
   if (!isPlainObject(payload)) return null
   if (typeof payload.topic !== 'string' || typeof payload.seq !== 'number') return null
@@ -180,6 +233,18 @@ export class FrameClient {
     )
     gate.on('shell/list-result', (envelope) =>
       this.handleListing(envelope.replyTo, envelope.payload),
+    )
+    gate.on('shell/mkdir-result', (envelope) =>
+      this.handlePathResult(envelope.replyTo, envelope.payload),
+    )
+    gate.on('shell/write-result', (envelope) =>
+      this.handleWriteResult(envelope.replyTo, envelope.payload),
+    )
+    gate.on('shell/delete-result', (envelope) =>
+      this.handlePathResult(envelope.replyTo, envelope.payload),
+    )
+    gate.on('shell/stat-result', (envelope) =>
+      this.handleWorkspaceFileStat(envelope.replyTo, envelope.payload),
     )
     gate.on('shell/error', (envelope) => this.handleError(envelope.replyTo, envelope.payload))
     gate.on('shell/subscribed', (envelope) =>
@@ -367,6 +432,141 @@ export class FrameClient {
     }).finally(() => {
       if (this.pendingNewFileId === id) this.pendingNewFileId = null
     })
+  }
+
+  /** Create one workspace directory, optionally with missing parents. */
+  mkdir(path: string, options: { recursive?: boolean } = {}): Promise<{ path: string }> {
+    const error = this.fileOperationPreflight(path)
+    if (error) return Promise.reject(error)
+    if (options.recursive !== undefined && typeof options.recursive !== 'boolean') {
+      return Promise.reject(
+        new ExoProtocolError('protocol-violation', 'recursive must be a boolean.'),
+      )
+    }
+    const id = this.nextId()
+    return this.request<{ path: string }>(id, 'plugin/mkdir', {
+      path,
+      ...(options.recursive === undefined ? {} : { recursive: options.recursive }),
+    })
+  }
+
+  /** Write text or bytes to a workspace path. */
+  writeFile(
+    path: string,
+    content: string | ArrayBuffer | ArrayBufferView,
+    options: WorkspaceFileWriteOptions = {},
+  ): Promise<WorkspaceFileWriteResult> {
+    const error = this.fileOperationPreflight(path)
+    if (error) return Promise.reject(error)
+    if (options.create === false && options.replace === false) {
+      return Promise.reject(
+        new ExoProtocolError('protocol-violation', 'A write must allow create, replace or both.'),
+      )
+    }
+    if (
+      options.expectedVersion !== undefined &&
+      (typeof options.expectedVersion !== 'string' || options.expectedVersion.length === 0)
+    ) {
+      return Promise.reject(
+        new ExoProtocolError('protocol-violation', 'expectedVersion must be a non-empty string.'),
+      )
+    }
+
+    let payload: { text: string } | { bytes: ArrayBuffer }
+    let size: number
+    if (typeof content === 'string') {
+      payload = { text: content }
+      size = new TextEncoder().encode(content).byteLength
+    } else if (content instanceof ArrayBuffer) {
+      const bytes = new Uint8Array(content.slice(0))
+      payload = { bytes: bytes.buffer }
+      size = bytes.byteLength
+    } else if (ArrayBuffer.isView(content)) {
+      const bytes = new Uint8Array(content.byteLength)
+      bytes.set(new Uint8Array(content.buffer, content.byteOffset, content.byteLength))
+      payload = { bytes: bytes.buffer }
+      size = bytes.byteLength
+    } else {
+      return Promise.reject(
+        new ExoProtocolError('protocol-violation', 'Content must be text, bytes or a view.'),
+      )
+    }
+    if (size > MAX_WORKSPACE_FILE_BYTES) {
+      return Promise.reject(
+        new ExoProtocolError(
+          'too-large',
+          `Workspace files are limited to ${MAX_WORKSPACE_FILE_BYTES} bytes; this write is ${size} bytes.`,
+        ),
+      )
+    }
+
+    const id = this.nextId()
+    return this.request<WorkspaceFileWriteResult>(id, 'plugin/write-file', {
+      path,
+      ...payload,
+      ...(options.create === undefined ? {} : { create: options.create }),
+      ...(options.replace === undefined ? {} : { replace: options.replace }),
+      ...(options.expectedVersion === undefined
+        ? {}
+        : { expectedVersion: options.expectedVersion }),
+    })
+  }
+
+  /** Delete a workspace file. A directory target is rejected by the shell. */
+  deleteFile(path: string): Promise<{ path: string }> {
+    const error = this.fileOperationPreflight(path)
+    if (error) return Promise.reject(error)
+    const id = this.nextId()
+    return this.request<{ path: string }>(id, 'plugin/delete-file', { path })
+  }
+
+  /** Delete an empty workspace directory. Non-recursive by contract. */
+  deleteDirectory(path: string): Promise<{ path: string }> {
+    const error = this.fileOperationPreflight(path)
+    if (error) return Promise.reject(error)
+    const id = this.nextId()
+    return this.request<{ path: string }>(id, 'plugin/delete-directory', { path })
+  }
+
+  /** Stat a workspace path without reading its content. */
+  stat(path: string): Promise<WorkspaceFileStat> {
+    const error = this.fileOperationPreflight(path)
+    if (error) return Promise.reject(error)
+    const id = this.nextId()
+    return this.request<WorkspaceFileStat>(id, 'plugin/stat', { path })
+  }
+
+  /** Resolve whether a workspace path exists; only `not-found` means false. */
+  async exists(path: string): Promise<boolean> {
+    try {
+      await this.stat(path)
+      return true
+    } catch (error) {
+      if (error instanceof ExoProtocolError && error.code === 'not-found') return false
+      throw error
+    }
+  }
+
+  private fileOperationPreflight(path: string): ExoProtocolError | null {
+    if (!this.capabilities.workspaceFiles) {
+      return new ExoProtocolError(
+        'unsupported-message',
+        'This shell does not support workspace file operations.',
+      )
+    }
+    if (!this.init.permissions.includes('workspace:files')) {
+      return new ExoProtocolError(
+        'permission-denied',
+        'The plugin does not have workspace:files permission.',
+      )
+    }
+    if (typeof path !== 'string' || path.length === 0) {
+      return new ExoProtocolError('protocol-violation', 'A workspace path is required.')
+    }
+    if (this.init.mode === 'view' && !path.startsWith('/')) {
+      return new ExoProtocolError('permission-denied', 'A view must use a /-rooted workspace path.')
+    }
+    return null
   }
 
   /**
@@ -723,6 +923,42 @@ export class FrameClient {
       return
     }
     this.settle(replyTo, undefined, page)
+  }
+
+  private handlePathResult(replyTo: string | undefined, payload: unknown): void {
+    const result = parsePathResult(payload)
+    if (!result) {
+      this.settle(
+        replyTo,
+        new ExoProtocolError('protocol-violation', 'The shell sent an invalid path result.'),
+      )
+      return
+    }
+    this.settle(replyTo, undefined, result)
+  }
+
+  private handleWriteResult(replyTo: string | undefined, payload: unknown): void {
+    const result = parseWriteResult(payload)
+    if (!result) {
+      this.settle(
+        replyTo,
+        new ExoProtocolError('protocol-violation', 'The shell sent an invalid write result.'),
+      )
+      return
+    }
+    this.settle(replyTo, undefined, result)
+  }
+
+  private handleWorkspaceFileStat(replyTo: string | undefined, payload: unknown): void {
+    const result = parseWorkspaceFileStat(payload)
+    if (!result) {
+      this.settle(
+        replyTo,
+        new ExoProtocolError('protocol-violation', 'The shell sent an invalid file stat.'),
+      )
+      return
+    }
+    this.settle(replyTo, undefined, result)
   }
 
   private handleNavigationResult(replyTo: string | undefined, payload: unknown): void {

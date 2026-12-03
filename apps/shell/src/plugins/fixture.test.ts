@@ -19,7 +19,8 @@ describe('deployed plugin fixture', () => {
     )
     expect(result.ok).toBe(true)
     if (!result.ok) return
-    expect(result.manifest.fileEditors).toHaveLength(12)
+    expect(result.manifest.fileEditors).toHaveLength(13)
+    expect(result.manifest.permissions).toContain('workspace:files')
     expect(result.manifest.configuration?.properties).toMatchObject({
       'fixture.greeting': { type: 'string', default: 'hello from fixture' },
       'fixture.repeat': { type: 'boolean', default: false },
@@ -136,6 +137,8 @@ describe('deployed plugin fixture', () => {
     expect(byGlob.get('**/*.repeat.txt')?.priority).toBeGreaterThan(0)
     expect(byGlob.get('**/*.append.txt')?.priority).toBeGreaterThan(0)
     expect(byGlob.get('**/*.neverack.txt')?.priority).toBeGreaterThan(0)
+    expect(byGlob.get('**/*.files.txt')?.entry).toBe('editor-files.html')
+    expect(byGlob.get('**/*.files.txt')?.priority).toBeGreaterThan(70)
     expect(byGlob.get('**/*.txt')?.entry).toBe('editor.html')
     expect(byGlob.get('**/*.sibling.txt')?.entry).toBe('sibling.html')
   })

@@ -13,7 +13,13 @@
   "runtime": {
     "entry": "plugin.html"
   },
-  "permissions": ["workspace:read", "workspace:write", "workspace:list", "events:subscribe"],
+  "permissions": [
+    "workspace:read",
+    "workspace:write",
+    "workspace:list",
+    "workspace:files",
+    "events:subscribe"
+  ],
   "contributes": {
     "panels": [
       {
@@ -203,6 +209,13 @@
         "entry": "editor-never-ack.html",
         "label": "Fixture NeverAck",
         "priority": 20
+      },
+      {
+        "glob": "**/*.files.txt",
+        "entry": "editor-files.html",
+        "label": "Fixture Files",
+        "priority": 80,
+        "rendering": "frame"
       },
       {
         "glob": "**/*.txt",

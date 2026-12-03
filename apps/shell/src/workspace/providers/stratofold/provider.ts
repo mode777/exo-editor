@@ -287,7 +287,7 @@ class StratofoldHandle implements WorkspaceHandle {
           target,
         )
         if (children.length > 0) {
-          throw new WorkspaceError('io', 'The folder is not empty.', { path: target })
+          throw new WorkspaceError('not-empty', 'The folder is not empty.', { path: target })
         }
       }
       await abortable(this.client.remove(this.remote(target)), options.signal, target)

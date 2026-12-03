@@ -35,6 +35,7 @@ reverting. Findings are recorded in [Findings](#findings).
 | 15 | New-file creation | `plugin-file-creation` all requirements; `workspace-access` - Create-only writes; Create-only provider parity; `plugin-protocol` - New-file creation request; New-file capability negotiation; Limits; `editor-shell` - Explorer new-file templates; New-file Save As dialog; `plugin-host` - New-file template registration | `plugins/new-file.ts` (single dialog, create-only write, cancellation, reset), `plugins/frame-session.ts` (shape, permission, focus, size and rate gates, correlated result), `plugins/manifest.ts` (decoded limits, reserved names), `plugins/registration.ts` (declared id, `workspace:write`), `workspace/providers/*` (`createOnly`), `document/NewFileDialog.tsx`, `explorer/ExplorerView.tsx` | `new-file.test.ts`, `handler.test.ts`, `NewFileDialog.test.tsx`, `manifest.test.ts`, `registration.test.ts`, `host.test.ts`, `conformance.ts`, `consent.test.ts`, `ExplorerView.commands.test.tsx`, `new-file.test.ts` (SDK) |
 | 16 | Editor-bound panels | `plugin-views` - Active editor context; Panel contributions; Panel registration and lazy mounting; `plugin-events` - V1 topic catalog; Delivery semantics; Change producers; `plugin-protocol` - View frame initialization; View and intent capability negotiation; Bottom panel capability negotiation; `editor-shell` - Plugin bottom panels; Active editor tracking in the workbench | `plugins/view-pool.ts` (identity filter, bottom location), `plugins/view-session.ts` (activeEditor init), `workspace/runtime.ts` (active editor derivation and targeted publish), `plugins/frame-session.ts` (editorContext bit), `plugins/handler.ts` (instanceId), `workbench/plugin-views.tsx` (active-tab-only bottom placeholder), `plugins/consent.ts` (fingerprint unchanged) | `runtime.editor-context.test.ts`, `view-pool.test.ts`, `view-session.test.ts`, `handler.test.ts`, `events.test.ts`, `plugin-views.test.tsx`, `sdk-conformance.test.ts`, `consent.test.ts`, `manifest.test.ts` |
 | 17 | Marketplace catalog and installation | `plugin-marketplace` all requirements; `editor-shell` - Plugin configuration settings surface; `plugin-manifest` - Canonical configuration rewrite | `marketplace/feed.ts` (strict parser, URL normalization, limits), `marketplace/store.ts` (credentials omitted, no referrer, timeout, byte caps, no persistence), `extensions/ExtensionsView.tsx` (escaped text, user action, disabled states), `plugins/management.ts` (URL lookup, dirty guard, config store only), `plugins/host.ts` (normal manifest and consent path), `scripts/deploy-marketplace.mjs`, `scripts/check-marketplace.mjs` | `feed.test.ts`, `store.test.ts`, `management.test.ts`, `management.integration.test.ts`, `ExtensionsView.test.tsx`, `marketplace.test.ts`, `dist-secrets-guard.test.ts`, `check:marketplace` |
+| 18 | General workspace file operations | `plugin-workspace-files` all requirements; `plugin-protocol` - General file-operation messages; Workspace-files capability negotiation; General file-operation limits; Error reporting; `plugin-manifest` - Workspace-files permission; Workspace-files consent display; `workspace-access` - Workspace error taxonomy; `plugin-events` - Change producers | `plugins/workspace-files.ts` (per-plugin queue, quota reservation, path-safe facade), `plugins/frame-session.ts` (five message shapes, permission, path, reserved, rate and cap checks), `plugins/manifest.ts` (permission and read dependency), `plugins/ConsentDialog.tsx` (broad-write disclosure), `workspace/providers/*` (`not-empty`), `workspace/runtime.ts` (one broker per generation and change routing) | `workspace-files.test.ts`, `handler.test.ts`, `view-session.test.ts`, `runtime.test.ts`, `sdk-conformance.test.ts`, `consent.test.ts`, `manifest.test.ts`, `conformance.ts`, `workspace-files.test.ts` (SDK) |
 
 ## Control details
 
@@ -456,6 +457,46 @@ reverting. Findings are recorded in [Findings](#findings).
   buttons and fail. Make the feed parser accept unknown fields: `feed.test.ts`
   fails. Bypass `PluginConfigStore` in the install path: the integration test's
   canonical-file, conflict and consent-order assertions fail.
+
+### 18. General workspace file operations
+
+- Requirements: `plugin-workspace-files` all requirements; `plugin-protocol`
+  "General file-operation messages", "Workspace-files capability negotiation",
+  "General file-operation limits" and "Error reporting"; `plugin-manifest`
+  "Workspace-files permission", "Workspace-files consent display" and "Manifest
+  validation"; `workspace-access` "Workspace error taxonomy"; `plugin-events`
+  "Change producers".
+- Enforcement: `FrameSession` validates the five message shapes, requires
+  `workspace:files`, resolves paths through the shared session, rejects `..`,
+  URL, drive-letter, UNC, backslash and reserved paths, enforces the 64 in-flight
+  and 20/s frame caps, and maps `not-empty`, `too-large` and `quota-exceeded`.
+  `WorkspaceFileBroker` is one per workspace generation, serializes mutations per
+  plugin identity, reserves quota before writing, caps each file at 8 MiB (or a
+  lower provider maximum), tracks a 64 MiB live-byte budget, releases bytes on
+  delete or failed write, and resets on workspace switch. The manifest requires
+  `workspace:read` with `workspace:files`; consent names create/replace/delete
+  and that the grant covers any non-reserved workspace path. Providers return
+  `not-empty` for non-recursive directory removal. Successful mutations flow
+  through `documents.applyExternal` (poll-based providers) and
+  `publishShellChange`, so topic and targeted notifications use one path.
+- Tests: `workspace-files.test.ts` covers create/replace, create-only, conflict,
+  same-version concurrency, delete/not-empty, per-file cap, quota reservation and
+  release, replacement delta, reserved paths, dispose and reset; `handler.test.ts`
+  and `view-session.test.ts` cover every message, permission, path, malformed
+  input, rate and read-only denial; `runtime.test.ts` covers event publication
+  and broker replacement on a workspace switch; `sdk-conformance.test.ts` covers
+  the real shell/SDK round trip; `consent.test.ts`/`manifest.test.ts` cover the
+  permission display, dependency and fingerprint; `conformance.ts` covers
+  `not-empty` on every provider; the SDK `workspace-files.test.ts` covers text,
+  bytes, flags, preflights, results, `exists` and view paths.
+- Mutation: remove the `hasWorkspaceFiles` check in `FrameSession`: the
+  permission-denied handler test writes instead of failing. Remove the
+  `operationPath` reserved check: the `/exo.json` stat test returns metadata
+  instead of `permission-denied`. Remove the broker quota reservation: the
+  quota-exceeded test writes past the budget. Remove the broker `dispose()` call
+  from `WorkspaceRuntime.deactivate`: the old broker still writes after a
+  switch and the runtime test fails. Remove `publishPluginChange`: the plugin
+  file-operation event test sees no `workspace/file-changed`.
 
 ## Findings
 

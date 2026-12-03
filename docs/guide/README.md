@@ -65,12 +65,14 @@ this repository in v1; see the compatibility section of
 2. [Protocol](./protocol.md): the handshake, registration, file handler, save
    and dispose flow. Read this if you are debugging or not using the SDK.
 3. [SDK](./sdk.md): the typed client for the controller and editor pages.
-4. [Styling](./styling.md): the optional theme helper and token sheet that keep
+4. [Workspace files](./files.md): create, replace, delete and stat derived
+   workspace data without opening a tab.
+5. [Styling](./styling.md): the optional theme helper and token sheet that keep
    the plugin page consistent in dark, light and high-contrast.
-5. [Hosting](./hosting.md): HTTPS, CORS, same-origin versus cross-origin framing
+6. [Hosting](./hosting.md): HTTPS, CORS, same-origin versus cross-origin framing
    and the plugin root rule.
-6. [Consent](./consent.md): what the user sees and when the shell asks again.
-7. [Marketplace listing](./marketplace.md): publish a feed entry, understand the
+7. [Consent](./consent.md): what the user sees and when the shell asks again.
+8. [Marketplace listing](./marketplace.md): publish a feed entry, understand the
    deploy-time source list and check discovery without changing the shell.
 
 ## Check your plugin

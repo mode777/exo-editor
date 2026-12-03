@@ -80,7 +80,12 @@ commands and shortcuts for active writable plugin editors. The shell sends
 id-less `shell/undo`/`shell/redo` intents, the plugin applies them to its own
 history and reports dirty, and the shell keeps no history or `canUndo` tab
 state; shell `0.13.0`, protocol `1`, manifest schema `1` and SDK `1.11.0`. The
-authoritative feed is
+post-layer-10 change `plugin-workspace-files` adds the `workspace:files`
+permission and general plugin file operations (`mkdir`, `writeFile`,
+`deleteFile`, `deleteDirectory`, `stat`, `exists`) with an 8 MiB per-file cap, a
+64 MiB per-plugin workspace budget, conflict detection, `not-empty`, change
+events and SDK `1.12.0`; shell `0.14.0`, protocol `1` and manifest schema `1`.
+The authoritative feed is
 `https://mode777.github.io/exo-editor/marketplace.json`. The parallel Stratofold provider track
 (P1-P3) is archived and verified; it does not gate the numbered layers. The
 contracts are ratified, and the shell app (`apps/shell`) builds, tests and

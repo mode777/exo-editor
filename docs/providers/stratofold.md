@@ -133,12 +133,12 @@ plus the `filesystem-api`, `client-library`, `vdir-access-tokens` and
 
 | Area | 0.12.0 behavior | Adapter workaround | Residual risk |
 | --- | --- | --- | --- |
-| `remove` | Always recursive; missing path is success | Pre-`stat`; pre-`list` for `recursive: false` | A file added after the listing is still deleted by `rm`; current UI always passes `recursive: true` |
+| `remove` | Always recursive; missing path is success | Pre-`stat`; pre-`list` for `recursive: false`, reported as `not-empty` | A file added after the listing is still deleted by `rm`; current UI always passes `recursive: true` |
 | `move` | Always replaces a file destination; a missing source with an existing destination succeeds | Pre-`stat` source and destination | TOCTOU between stat and rename; a retry after an unacknowledged move can look like `not-found` because the source is gone |
 | `mkdir` | Existing directory succeeds; parents always created | Pre-`stat` target and parent | Harmless race: a concurrent create reports success instead of `already-exists` |
 | Create-only writes | No target-absent conditional; `If-Match: "*"` requires the target to exist | Pre-`stat` the target and reject an observed target before upload | The residual check-to-write race lets a concurrent creator's file be replaced; the shell serializes its own creates but cannot prevent an external writer |
 | Cancellation | No signal on `list`, `mkdir`, `move`, `remove` | Pre-check; race the promise against the signal; optionally use own `fetch` for the JSON calls | A rejected promise does not cancel the remote operation; a mutation can land after a workspace switch |
-| Errors | `conflict` is typed; `already-exists`, `not-a-file`, `not-a-directory`, `too-large`, `quota-exceeded`, `aborted` are not | Pre-checks for the common cases; map the rest to `io` | Some server-side failures degrade to a generic message |
+| Errors | `conflict` is typed; `already-exists`, `not-a-file`, `not-a-directory`, `not-empty`, `too-large`, `quota-exceeded`, `aborted` are not | Pre-checks for the common cases; map the rest to `io` | Some server-side failures degrade to a generic message |
 | Directory `read` | A directory serves `index.html` or 404 | `stat` first and reject non-files | One extra request; TOCTOU |
 | Recursive `list` | One level | Recurse over `ls` | N requests, partial snapshot, abort only between calls |
 | Case sensitivity | Not exposed | Declare `caseSensitive: false` | A legitimate `EXO.JSON` on a case-sensitive host is treated as reserved; acceptable for the shell's names |

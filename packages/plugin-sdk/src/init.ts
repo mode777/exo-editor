@@ -32,9 +32,11 @@ const SHELL_ERROR_CODES: ShellErrorCode[] = [
   'not-found',
   'not-a-file',
   'not-a-directory',
+  'not-empty',
   'already-exists',
   'too-large',
   'conflict',
+  'quota-exceeded',
   'rate-limited',
   'unsupported-topic',
   'internal',
@@ -125,6 +127,10 @@ function capabilitiesAt(value: Record<string, unknown>, path: string): EditorCap
       capabilities.createFile === undefined
         ? false
         : booleanAt(capabilities, 'createFile', `${path}.capabilities`),
+    workspaceFiles:
+      capabilities.workspaceFiles === undefined
+        ? false
+        : booleanAt(capabilities, 'workspaceFiles', `${path}.capabilities`),
     directoryListing:
       capabilities.directoryListing === undefined
         ? false

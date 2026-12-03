@@ -366,12 +366,18 @@
         },
         "permissions": {
           "type": "array",
-          "maxItems": 4,
+          "maxItems": 5,
           "uniqueItems": true,
           "items": {
-            "enum": ["workspace:read", "workspace:write", "workspace:list", "events:subscribe"]
+            "enum": [
+              "workspace:read",
+              "workspace:write",
+              "workspace:list",
+              "workspace:files",
+              "events:subscribe"
+            ]
           },
-          "$comment": "workspace:write and workspace:list without workspace:read are rejected by the validator; JSON Schema cannot express those dependencies cleanly."
+          "$comment": "workspace:write, workspace:list and workspace:files without workspace:read are rejected by the validator; JSON Schema cannot express those dependencies cleanly."
         },
         "contributes": { "$ref": "#/$defs/contributes" }
       }

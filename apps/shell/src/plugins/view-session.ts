@@ -2,6 +2,7 @@ import type { WorkspacePath, WorkspaceSession } from '../workspace/contract'
 import type { FrameTransport } from './frame'
 import type { FilePickerOpenRequest, FilePickerOutcome } from './file-picker'
 import type { NewFileOutcome, NewFileRequest } from './new-file'
+import type { WorkspaceFileBroker } from './workspace-files'
 import type { EventBus } from './events'
 import type { SettingValues } from './settings'
 import {
@@ -77,6 +78,8 @@ export interface ViewSessionOptions {
   onActive?: () => void
   onRequestFiles?: (request: FilePickerOpenRequest) => Promise<FilePickerOutcome>
   onRequestNewFile?: (request: NewFileRequest) => Promise<NewFileOutcome>
+  /** Shared per-workspace file-operation broker; absent means unsupported. */
+  workspaceFiles?: WorkspaceFileBroker
   onFailure: (failure: SessionFailure) => void
   onLog?: (event: SessionLogEvent) => void
   onOpenFile?: (request: OpenFileIntent) => Promise<IntentOutcome>
@@ -115,6 +118,7 @@ export class ViewSession extends FrameSession {
       onActive: options.onActive,
       onRequestFiles: options.onRequestFiles,
       onRequestNewFile: options.onRequestNewFile,
+      workspaceFiles: options.workspaceFiles,
       onFailure: (failure) => options.onFailure(failure),
       onLog: options.onLog,
       onOpenFile: options.onOpenFile,

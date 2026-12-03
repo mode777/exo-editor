@@ -13,6 +13,7 @@ export const WORKSPACE_ERROR_CODES = [
   'not-found',
   'not-a-file',
   'not-a-directory',
+  'not-empty',
   'already-exists',
   'permission-denied',
   'conflict',
@@ -223,6 +224,8 @@ export function workspaceErrorMessage(code: WorkspaceErrorCode, path?: Workspace
       return `${target} is not a file.`
     case 'not-a-directory':
       return `${target} is not a folder.`
+    case 'not-empty':
+      return `${target} is not empty. Remove its contents first.`
     case 'already-exists':
       return `${target} already exists.`
     case 'permission-denied':

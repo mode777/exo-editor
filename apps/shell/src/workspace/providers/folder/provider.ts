@@ -383,12 +383,28 @@ class FolderHandle implements WorkspaceHandle {
           path: target,
         })
       }
+      if (!options.recursive) {
+        const existing = await this.tryStatInside(target, options.signal)
+        if (existing?.kind === 'directory') {
+          const children = await this.listInside(target, { depth: 'one' }, options.signal)
+          if (children.length > 0) {
+            throw new WorkspaceError('not-empty', 'The folder is not empty.', { path: target })
+          }
+        }
+      }
       const parent = await this.getDirectory(dirname(target))
       throwIfAborted(options.signal, target)
       await parent.removeEntry(basename(target), {
         recursive: options.recursive ?? false,
       })
     } catch (error) {
+      if (
+        !options.recursive &&
+        error instanceof DOMException &&
+        error.name === 'InvalidModificationError'
+      ) {
+        throw new WorkspaceError('not-empty', 'The folder is not empty.', { path: target })
+      }
       throw this.map(error, target)
     }
   }

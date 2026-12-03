@@ -168,9 +168,10 @@ interface ShellInit {
   /**
    * Registration init carries `{ localEvents, newFiles, bottomPanel }`. Editor
    * and view init carry the permission bits plus the shell support bits:
-   * `filePicker`, `createFile`, `directoryListing`, `localEvents`, `openFile`,
-   * `openView`, `requestPanel`, `commands` and `editorContext` are absent on
-   * older shells and a plugin must treat absence as false.
+   * `filePicker`, `createFile`, `workspaceFiles`, `directoryListing`,
+   * `localEvents`, `openFile`, `openView`, `requestPanel`, `commands` and
+   * `editorContext` are absent on older shells and a plugin must treat absence
+   * as false.
    */
   capabilities?: {
     read?: boolean
@@ -178,6 +179,7 @@ interface ShellInit {
     requestFiles?: boolean
     filePicker?: boolean
     createFile?: boolean
+    workspaceFiles?: boolean
     newFiles?: boolean
     bottomPanel?: boolean
     directoryListing?: boolean
@@ -217,8 +219,8 @@ reinterpret a frame that starts in one mode as the other.
 | Phase | Allowed plugin messages |
 | --- | --- |
 | `register` | `plugin/ready`, `plugin/register`, `plugin/register-complete` |
-| `editor` | `plugin/ready`, `plugin/request-file`, `plugin/request-files`, `plugin/request-new-file`, `plugin/request-list`, `plugin/dirty`, `plugin/request-save`, `plugin/save-content`, `plugin/subscribe`, `plugin/unsubscribe`, `plugin/publish`, `plugin/open-file`, `plugin/open-view`, `plugin/request-panel`, `plugin/command-result`, `plugin/dispose-ack` |
-| `view` | `plugin/ready`, `plugin/request-file`, `plugin/request-files`, `plugin/request-new-file`, `plugin/request-list`, `plugin/subscribe`, `plugin/unsubscribe`, `plugin/publish`, `plugin/open-file`, `plugin/open-view`, `plugin/request-panel`, `plugin/command-result`, `plugin/dispose-ack` |
+| `editor` | `plugin/ready`, `plugin/request-file`, `plugin/request-files`, `plugin/request-new-file`, `plugin/request-list`, `plugin/mkdir`, `plugin/write-file`, `plugin/delete-file`, `plugin/delete-directory`, `plugin/stat`, `plugin/dirty`, `plugin/request-save`, `plugin/save-content`, `plugin/subscribe`, `plugin/unsubscribe`, `plugin/publish`, `plugin/open-file`, `plugin/open-view`, `plugin/request-panel`, `plugin/command-result`, `plugin/dispose-ack` |
+| `view` | `plugin/ready`, `plugin/request-file`, `plugin/request-files`, `plugin/request-new-file`, `plugin/request-list`, `plugin/mkdir`, `plugin/write-file`, `plugin/delete-file`, `plugin/delete-directory`, `plugin/stat`, `plugin/subscribe`, `plugin/unsubscribe`, `plugin/publish`, `plugin/open-file`, `plugin/open-view`, `plugin/request-panel`, `plugin/command-result`, `plugin/dispose-ack` |
 
 - `plugin/ready` is accepted once per frame. A second `ready`, a
   `plugin/register-complete` before `ready`, or a registration message after
@@ -523,6 +525,70 @@ shell/new-file-result    { path: WorkspacePath, version: string }
 - The shell logs the plugin id, template or request id, target path and error
   code, never the content.
 
+### 5.2.4 General workspace file operations
+
+```text
+plugin/mkdir              { path: WorkspacePath, recursive?: boolean }
+shell/mkdir-result        { path: WorkspacePath }
+
+plugin/write-file         { path: WorkspacePath, text: string }
+                          | { path: WorkspacePath, bytes: ArrayBuffer,
+                              create?: boolean, replace?: boolean,
+                              expectedVersion?: string }
+shell/write-result        { path: WorkspacePath, version: string }
+
+plugin/delete-file        { path: WorkspacePath }
+plugin/delete-directory   { path: WorkspacePath }
+shell/delete-result       { path: WorkspacePath }
+
+plugin/stat               { path: WorkspacePath }
+shell/stat-result         { path: WorkspacePath, kind: 'file' | 'directory',
+                            size?: number, version?: string }
+```
+
+- These messages are accepted in the editor and view phases and require
+  `workspace:files`, a writable session for any mutation, and
+  `capabilities.workspaceFiles`. They are not the save path and never open a tab,
+  change dirty state or use the Save As dialog.
+- Paths follow section 5.2: an editor resolves a relative path against its
+  document directory, a view uses a `/`-rooted path, and `/` is the workspace
+  root, not the host filesystem root. The request is rejected with
+  `permission-denied` if it contains `..`, a URL scheme, a drive letter, a UNC
+  form, a backslash or a reserved path.
+- `mkdir` with `recursive: true` creates missing parents. Without it, a missing
+  parent is `not-found`. An existing directory is `already-exists`; a file in the
+  way is `not-a-directory`.
+- `write-file` carries exactly one of `text` or `bytes`. `text` is UTF-8; bytes
+  are copied unchanged. `create` and `replace` default to `true`; both `false` is
+  a protocol violation. `create: true, replace: false` is create-only and returns
+  `already-exists` for an existing target. `create: false` is replace-only and
+  returns `not-found` for a missing target. The write is one all-or-nothing
+  provider write; the shell does not delete the target first.
+- `expectedVersion` maps to the provider's conditional write and returns
+  `conflict` on a mismatch. A missing versioned target is `not-found` even when
+  `create` is true.
+- `delete-file` rejects a directory with `not-a-file`; `delete-directory` rejects
+  a file with `not-a-directory`, rejects a non-empty directory with `not-empty`
+  and never deletes recursively. The workspace root is `permission-denied`.
+- `stat` returns only `path`, `kind` and, for a file, `size` and `version`. It
+  never returns `mtime`, content, a handle, a `File` or a `Blob`. The SDK
+  `exists()` helper maps only `not-found` to `false`.
+- A write is limited to 8 MiB or the provider's lower `maxFileSize`, and each
+  plugin identity has a 64 MiB live-byte budget per workspace session. The shell
+  reserves budget before writing; a failure releases it. Replacing adjusts by the
+  size delta and deleting a tracked file releases its bytes.
+- Successful mutations emit `workspace/file-changed` with `created`, `changed` or
+  `deleted` and send the targeted `shell/file-changed` notice to any open handler
+  whose document changed. The folder provider remains poll-based; external
+  changes to files that are neither open nor refreshed are not observed.
+- A frame may have at most 64 general file-operation requests in flight and may
+  send at most 20 in a rolling second. Excess requests are `rate-limited` without
+  queueing. Mutations for one plugin identity are serialized so same-version
+  writes and quota accounting are deterministic; `stat` is not queued.
+- Disposal, plugin removal and workspace switch drop queued operations and late
+  replies. A workspace switch starts a new broker with no quota usage or tracked
+  paths.
+
 ### 5.3 Dirty state and save
 
 ```text
@@ -774,9 +840,11 @@ interface ShellError {
     | 'not-found'
     | 'not-a-file'
     | 'not-a-directory'
+    | 'not-empty'
     | 'already-exists'
     | 'too-large'
     | 'conflict'
+    | 'quota-exceeded'
     | 'rate-limited'
     | 'unsupported-topic'
     | 'internal'
@@ -815,6 +883,10 @@ are cleared on workspace switch.
 | Generated new-file payload | 8 MiB |
 | New-file requests per rolling second per frame | 10 |
 | Pending new-file dialogs per shell | 1 |
+| General file-operation payload | 8 MiB per file, or lower provider `maxFileSize` |
+| General file-operation quota | 64 MiB live bytes per plugin identity and workspace |
+| In-flight general file-operation requests per frame | 64 |
+| General file-operation requests per rolling second per frame | 20 |
 | Paths per file selection | 32 |
 | Entries per listing page | 1,000 |
 | In-flight listing requests per frame | 4 |
@@ -848,10 +920,11 @@ for repeated violations, tears down the frame.
   A shell that predates an additive notification ignores it; the plugin must keep
   a working fallback (for `plugin/request-save`, the shell Save action).
 - The `view` mode, the `view` init block, the navigation/panel intents, the
-  command messages, the new-file messages and the extra registration fields are
-  additive within protocol major `1`. An older shell rejects a manifest that
-  declares `contributes.panels`, `contributes.contentViews`,
-  `contributes.commands` or `contributes.newFiles` unless `engines.exo` excludes
+  command messages, the new-file messages, the general file-operation messages
+  and the extra registration fields are additive within protocol major `1`. An
+  older shell rejects a manifest that declares `contributes.panels`,
+  `contributes.contentViews`, `contributes.commands` or `contributes.newFiles`
+  or uses `workspace:files` unless `engines.exo` excludes
   that shell, so the plugin fails closed with `incompatible-engine` rather than a
   partial surface.
 - The SDK exposes the protocol version as a constant so plugins do not hard-code
@@ -880,10 +953,17 @@ for repeated violations, tears down the frame.
 - Return only `path`, `kind` and, for files, `size` from a listing; never `mtime`,
   a content version, content or a handle.
 - Never include another document's path in an error message.
-- Re-check `workspace:read` and `workspace:write` at the handler boundary; a
-  registry entry is not a capability.
+- Re-check `workspace:read`, `workspace:write` and `workspace:files` at the
+  handler boundary; a registry entry is not a capability.
 - Normalize every path before the reserved-path and containment checks; check
-  after resolution, not before.
+  after resolution, not before. Reject `..`, URL, drive-letter, UNC and
+  backslash forms for general file operations.
+- Keep the general file-operation broker per workspace generation, serialize
+  mutations per plugin identity, reserve quota before writing and clear quota and
+  queued work on disposal or workspace switch.
+- Keep general writes out of the save path: they never open a tab, mark a
+  document dirty or use the Save As dialog, and they emit their own
+  `workspace/file-changed` result.
 - Drop messages after `shell/dispose` even if the frame is still alive.
 - Mount panel and content-view frames with the same sandbox, origin, source,
   target-origin and size checks as handler frames; never send a `file` block to a

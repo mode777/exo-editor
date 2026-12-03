@@ -254,6 +254,7 @@ and moves, and records the plugin id and code in the session log.
 | --- | --- |
 | Missing path | `not-found` |
 | Wrong kind (`read` on a directory, `list` on a file) | `not-a-file` / `not-a-directory` |
+| Non-recursive removal of a non-empty directory | `not-empty` |
 | `mkdir`/`move` without overwrite onto an existing path | `already-exists` |
 | A `createOnly` write whose target exists at check time | `already-exists` |
 | Provider permission not granted | `permission-denied` |
@@ -447,4 +448,7 @@ operation rejects with `unsupported`.
 - Atomic multi-file transactions.
 - Symlink handling: the folder provider resolves within the picked tree and
   rejects escapes reported by the platform.
-- Quotas, trash/restore, and conflict-resolution UI beyond a save error.
+- Provider-reported workspace quotas, trash/restore, and conflict-resolution UI
+  beyond a save error. The plugin file-operation layer in
+  [`plugin-protocol.md`](./plugin-protocol.md) enforces its own per-plugin write
+  budget; that is not a provider quota and does not change this contract.

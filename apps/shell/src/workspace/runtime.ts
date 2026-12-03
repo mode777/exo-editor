@@ -34,6 +34,7 @@ import { NewFileController } from '../plugins/new-file'
 import type { FrameTransport } from '../plugins/frame'
 import { PluginSettingsStore, type PluginSettingsStorage } from '../plugins/settings'
 import { PluginCommandController, type CommandTargetSession } from '../plugins/commands'
+import { WorkspaceFileBroker } from '../plugins/workspace-files'
 import { PluginManagement } from '../plugins/management'
 import { MarketplaceStore } from '../marketplace/store'
 import { EventBus, FileChangeCoalescer, SelfWriteEcho, type ThemeName } from '../plugins/events'
@@ -176,6 +177,7 @@ export class WorkspaceRuntime {
   private current: WorkspaceSnapshot = INITIAL_SNAPSHOT
   private provider: WorkspaceProvider | null = null
   private session: WorkspaceSession | null = null
+  private workspaceFiles: WorkspaceFileBroker | null = null
   private externalRegistration: { dispose(): void } | null = null
   private reservedDocumentHandler: ((path: WorkspacePath) => void) | null = null
   private startPromise: Promise<void> | null = null
@@ -309,6 +311,11 @@ export class WorkspaceRuntime {
 
   getSession(): WorkspaceSession | null {
     return this.session
+  }
+
+  /** Shared broker for the active workspace generation; null when none is ready. */
+  getFileOperations(): WorkspaceFileBroker | null {
+    return this.workspaceFiles
   }
 
   getProvider(): WorkspaceProvider | null {
@@ -1142,6 +1149,10 @@ export class WorkspaceRuntime {
     const session = this.createSession(handle)
     this.session = session
     this.provider = provider
+    this.workspaceFiles = new WorkspaceFileBroker({
+      session,
+      onChange: (change) => this.publishPluginChange(change),
+    })
     this.externalRegistration = session.onExternalChange((change) => {
       this.publishExternalChange(change)
       if (change.kind === 'renamed') {
@@ -1173,12 +1184,14 @@ export class WorkspaceRuntime {
       host: this.pluginHost,
       workspaceName: handle.descriptor.name,
       settings: this.pluginSettings,
+      ...(this.workspaceFiles === null ? {} : { workspaceFiles: this.workspaceFiles }),
     })
     this.views.attach({
       session,
       host: this.pluginHost,
       workspaceName: handle.descriptor.name,
       settings: this.pluginSettings,
+      ...(this.workspaceFiles === null ? {} : { workspaceFiles: this.workspaceFiles }),
       activeContentView: () => this.activeContentViewContext(),
       activeEditor: () => this.activeEditorContext(),
     })
@@ -1188,6 +1201,15 @@ export class WorkspaceRuntime {
     this.documents.applyExternal(change)
     if (this.echoes.isEcho(change)) return
     this.fileChanges.push(change)
+  }
+
+  private publishPluginChange(change: WorkspaceChange): void {
+    // A watchable provider reports open-document changes itself; a poll-based
+    // provider needs the broker's result to update document state.
+    if (!this.session?.capabilities().watchable) {
+      this.documents.applyExternal(change)
+    }
+    this.publishShellChange(change)
   }
 
   private publishShellChange(change: WorkspaceChange): void {
@@ -1212,6 +1234,8 @@ export class WorkspaceRuntime {
     this.handlers.publishWorkspaceClosed(reason)
     await this.handlers.detach()
     await this.views.detach()
+    this.workspaceFiles?.dispose()
+    this.workspaceFiles = null
     this.events.reset()
     this.fileChanges.reset()
     this.echoes.reset()

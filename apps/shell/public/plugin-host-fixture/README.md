@@ -57,6 +57,7 @@ document title so a hidden frame remains inspectable in devtools.
 | `**/*.local.txt`    | `editor-local-events.html` | Visible frame with a Publish button; subscribes to `local/fixture` and records acknowledgements and received events                                |
 | `**/*.list.txt`     | `editor-list.html`         | Probes `plugin/request-list`: root, relative, large, file, missing and reserved                                                                    |
 | `**/*.picker.txt`   | `editor-picker.html`       | Visible frame with a Pick button; exercises `plugin/request-files`                                                                                 |
+| `**/*.files.txt`    | `editor-files.html`        | Visible frame with buttons for mkdir, write, conflict, delete, stat, concurrent writes and the quota loop                                          |
 | `**/*.events.txt`   | `editor-events.html`       | Subscribes to the four v1 topics and records sequences and events                                                                                  |
 | `**/*.history.txt`  | `editor-history.html`      | Hidden handler with a local edit and undo/redo stacks; records each shell intent, buffer and dirty report                                          |
 | `**/*.txt`          | `editor.html`              | Read, report dirty, save with a `[fixture save N]` marker, acknowledge dispose                                                                     |
@@ -345,6 +346,32 @@ Manual checks:
    `too-large` with a message naming 8388608 bytes.6. Disable the plugin while the dialog is open. The dialog closes without a
    write. Switch workspaces with a dialog open: it closes before the old session
    is released, and neither workspace gains the file.
+
+## General workspace file operations
+
+`editor-files.html` is a visible handler for `**/*.files.txt`. It declares
+`workspace:files` and exposes three buttons. Each action records its result in
+`observation.files.actions`; errors also appear in `observation.errors`.
+
+Manual checks:
+
+1. Open `files.files.txt` and choose **Run file-operation checks**. The sequence
+   creates `/fixture-files`, a nested directory, a file, a replacement, a
+   create-only collision, a stale-version conflict, stat and exists probes, a
+   non-empty directory delete, file and empty-directory deletes. The observation
+   records `already-exists`, `conflict` and `not-empty` on the expected actions,
+   and no tab opens and no document becomes dirty.
+2. Choose **Run concurrent write check**. Exactly one of the two same-version
+   writes succeeds, the other records `conflict`, and the cleanup deletes the
+   file and directory.
+3. Choose **Run quota check**. Eight 8 MiB writes fill the 64 MiB budget; the
+   ninth records `quota-exceeded`, and cleanup removes the written files.
+4. Switch workspaces while a check is running. The old frame is disposed, no
+   late result changes the new workspace, and opening `files.files.txt` in the
+   new workspace starts with no file-operation quota or tracked paths.
+5. Enable `readonly-manifest.json` or a manifest without `workspace:files`: the
+   capability bit is false, or every request is denied with `permission-denied`;
+   no file is written.
 
 ## Editor-bound bottom panel
 

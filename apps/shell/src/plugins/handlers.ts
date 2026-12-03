@@ -27,6 +27,7 @@ import type {
 } from './frame-session'
 import { hasWorkspaceRead } from './manifest'
 import { EventBus, type ShellEventTopic, type ThemeName } from './events'
+import type { WorkspaceFileBroker } from './workspace-files'
 import type { PluginSettingsStore, SettingValues } from './settings'
 import { MAX_HANDLER_FRAMES } from './protocol'
 import type { EditorCandidate } from './registry'
@@ -50,6 +51,8 @@ export interface HandlerPoolAttachOptions {
   host: HandlerPoolHost
   workspaceName: string
   settings?: PluginSettingsStore
+  /** Shared per-workspace file-operation broker; absent means unsupported. */
+  workspaceFiles?: WorkspaceFileBroker
 }
 
 export interface HandlerOpenInput {
@@ -278,6 +281,7 @@ export class HandlerPool {
       canWrite: capabilities.writable,
       maxFileSize: capabilities.maxFileSize ?? DEFAULT_MAX_REQUEST_BYTES,
       maxRequestBytes: this.maxRequestBytes,
+      workspaceFiles: attached.workspaceFiles,
       settings: attached.settings?.values(input.candidate.identity) ?? {},
       createSessionId: this.createSessionId,
       setTimeoutImpl: this.setTimeoutImpl,

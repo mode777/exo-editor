@@ -11,6 +11,7 @@ import {
   type HandlerSessionOptions,
 } from './handler'
 import type { EditorCandidate } from './registry'
+import { WorkspaceFileBroker } from './workspace-files'
 import { DISPOSE_TIMEOUT_MS, SAVE_TIMEOUT_MS } from './protocol'
 
 const SHELL_ORIGIN = 'https://editor.example.com'
@@ -80,6 +81,7 @@ async function start(
   const versions: string[] = []
   const saveRequests: number[] = []
   const events = new EventBus()
+  const workspaceFiles = new WorkspaceFileBroker({ session })
   const options: HandlerSessionOptions = {
     candidate: candidate(),
     file: {
@@ -101,6 +103,7 @@ async function start(
     maxFileSize: 10 * 1024 * 1024,
     maxRequestBytes: 16 * 1024 * 1024,
     events,
+    workspaceFiles,
     createSessionId: () => 'session-1',
     onDirty: (value) => dirty.push(value),
     onSaveRequested: () => saveRequests.push(1),
@@ -273,6 +276,126 @@ describe('handler session', () => {
     const context = await start()
     ready(context)
     expect(postedType(context.frame, 'shell/init')?.payload).toMatchObject({ settings: {} })
+  })
+
+  it('advertises workspaceFiles and runs the five file-operation messages', async () => {
+    const context = await start({
+      candidate: candidate({ permissions: ['workspace:read', 'workspace:files'] }),
+    })
+    ready(context)
+    expect(postedType(context.frame, 'shell/init')?.payload).toMatchObject({
+      capabilities: { workspaceFiles: true },
+    })
+
+    const send = (type: string, id: string, payload?: Record<string, unknown>) =>
+      context.frame.emit({ exo: 1, type, id, ...(payload ? { payload } : {}) }, PLUGIN_ORIGIN)
+    const reply = (type: string, id: string) =>
+      vi.waitFor(() => {
+        const message = context.frame.posted
+          .map((entry) => entry.message as { type?: string; replyTo?: string; payload?: unknown })
+          .find((entry) => entry.type === type && entry.replyTo === id)
+        expect(message).toBeDefined()
+        return message
+      })
+
+    send('plugin/mkdir', 'mkdir-1', { path: '/cache', recursive: true })
+    expect((await reply('shell/mkdir-result', 'mkdir-1'))?.payload).toEqual({ path: '/cache' })
+
+    send('plugin/write-file', 'write-1', { path: '/cache/index.json', text: 'one' })
+    const written = await reply('shell/write-result', 'write-1')
+    expect(written?.payload).toMatchObject({ path: '/cache/index.json' })
+    const version = (written?.payload as { version: string }).version
+
+    send('plugin/stat', 'stat-1', { path: '/cache/index.json' })
+    expect((await reply('shell/stat-result', 'stat-1'))?.payload).toEqual({
+      path: '/cache/index.json',
+      kind: 'file',
+      size: 3,
+      version,
+    })
+
+    send('plugin/write-file', 'write-2', {
+      path: '/cache/index.json',
+      text: 'stale',
+      expectedVersion: 'm0',
+    })
+    await vi.waitFor(() => {
+      expect(errorFor(context, 'write-2')).toMatchObject({ code: 'conflict' })
+    })
+
+    send('plugin/delete-file', 'delete-1', { path: '/cache/index.json' })
+    expect((await reply('shell/delete-result', 'delete-1'))?.payload).toEqual({
+      path: '/cache/index.json',
+    })
+    send('plugin/delete-directory', 'delete-2', { path: '/cache' })
+    expect((await reply('shell/delete-result', 'delete-2'))?.payload).toEqual({ path: '/cache' })
+
+    expect(context.dirty).toEqual([])
+    expect(context.handler.path).toBe('/src/a.ts')
+  })
+
+  it('rate limits general file operations per frame', async () => {
+    const context = await start({
+      candidate: candidate({ permissions: ['workspace:read', 'workspace:files'] }),
+    })
+    ready(context)
+    for (let index = 1; index <= 21; index += 1) {
+      context.frame.emit(
+        {
+          exo: 1,
+          type: 'plugin/stat',
+          id: `stat-${index}`,
+          payload: { path: '/src/a.ts' },
+        },
+        PLUGIN_ORIGIN,
+      )
+    }
+    await vi.waitFor(() => {
+      expect(errorFor(context, 'stat-21')).toMatchObject({ code: 'rate-limited' })
+    })
+  })
+
+  it('denies file operations without the permission and rejects malformed paths', async () => {
+    const context = await start()
+    ready(context)
+    const send = (type: string, id: string, payload?: Record<string, unknown>) =>
+      context.frame.emit({ exo: 1, type, id, ...(payload ? { payload } : {}) }, PLUGIN_ORIGIN)
+
+    send('plugin/mkdir', 'deny-1', { path: '/cache', recursive: true })
+    await vi.waitFor(() => {
+      expect(errorFor(context, 'deny-1')).toMatchObject({ code: 'permission-denied' })
+    })
+
+    const permitted = await start({
+      candidate: candidate({ permissions: ['workspace:read', 'workspace:files'] }),
+    })
+    ready(permitted)
+    permitted.frame.emit(
+      { exo: 1, type: 'plugin/mkdir', id: 'bad-1', payload: { path: '../escape' } },
+      PLUGIN_ORIGIN,
+    )
+    await vi.waitFor(() => {
+      expect(errorFor(permitted, 'bad-1')).toMatchObject({ code: 'permission-denied' })
+    })
+    permitted.frame.emit(
+      { exo: 1, type: 'plugin/stat', id: 'bad-2', payload: { path: '/exo.json' } },
+      PLUGIN_ORIGIN,
+    )
+    await vi.waitFor(() => {
+      expect(errorFor(permitted, 'bad-2')).toMatchObject({ code: 'permission-denied' })
+    })
+    permitted.frame.emit(
+      {
+        exo: 1,
+        type: 'plugin/write-file',
+        id: 'bad-3',
+        payload: { path: '/cache/a.txt', text: 'a', bytes: new ArrayBuffer(1) },
+      },
+      PLUGIN_ORIGIN,
+    )
+    await vi.waitFor(() => {
+      expect(errorFor(permitted, 'bad-3')).toMatchObject({ code: 'protocol-violation' })
+    })
   })
 
   it('uses the stricter sandbox and wildcard target for a same-origin editor', async () => {

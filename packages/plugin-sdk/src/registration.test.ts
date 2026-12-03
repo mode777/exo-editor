@@ -186,6 +186,7 @@ describe('registration client', () => {
         requestFiles: true,
         filePicker: true,
         createFile: true,
+        workspaceFiles: true,
         directoryListing: true,
         localEvents: true,
       },

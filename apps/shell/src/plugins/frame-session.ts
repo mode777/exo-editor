@@ -11,6 +11,7 @@ import type { NewFileOutcome, NewFileRequest } from './new-file'
 import { ListingBroker } from './listing'
 import {
   hasEventsSubscribe,
+  hasWorkspaceFiles,
   hasWorkspaceList,
   hasWorkspaceRead,
   hasWorkspaceWrite,
@@ -19,6 +20,11 @@ import {
 import type { EventBus, EventSubscriber } from './events'
 import { MAX_EVENT_BYTES, isEventTopic, isLocalEventTopic } from './events'
 import type { SettingValues } from './settings'
+import {
+  MAX_WORKSPACE_FILE_BYTES,
+  type WorkspaceFileBroker,
+  type WorkspaceFileWriteOptions,
+} from './workspace-files'
 import {
   DISPOSE_TIMEOUT_MS,
   MAX_FILE_PICKER_PATHS,
@@ -45,8 +51,10 @@ export const MAX_VIEW_PAYLOAD_BYTES = 64 * 1024
 export const MAX_NEW_FILE_BYTES = 8 * 1024 * 1024
 export const MAX_INTENTS_PER_SECOND = 10
 export const MAX_NEW_FILE_REQUESTS_PER_SECOND = 10
+export const MAX_FILE_OPERATIONS_PER_SECOND = 20
 export const INTENT_WINDOW_MS = 1000
 const MAX_CACHED_FILES = 32
+const HOST_ABSOLUTE_PATH = /^(?:[A-Za-z][A-Za-z0-9+.-]*:|\\\\|~[\\/])/
 
 export type FrameSessionPhase = 'mounting' | 'awaiting-ready' | 'active' | 'disposing' | 'closed'
 export type SessionDisposeReason = 'closed' | 'workspace-switch' | 'plugin-removed' | 'error'
@@ -125,6 +133,8 @@ export interface FrameSessionOptions {
   onActive?: () => void
   onRequestFiles?: (request: FilePickerOpenRequest) => Promise<FilePickerOutcome>
   onRequestNewFile?: (request: NewFileRequest) => Promise<NewFileOutcome>
+  /** Shared per-workspace file-operation broker; absent means unsupported. */
+  workspaceFiles?: WorkspaceFileBroker
   onFailure: (failure: SessionFailure) => void
   onLog?: (event: SessionLogEvent) => void
   onOpenFile?: (request: OpenFileIntent) => Promise<IntentOutcome>
@@ -155,14 +165,19 @@ export function shellCodeFor(error: unknown): ShellErrorCode {
       case 'permission-denied':
         return 'permission-denied'
       case 'not-a-file':
-      case 'not-a-directory':
         return 'not-a-file'
+      case 'not-a-directory':
+        return 'not-a-directory'
+      case 'not-empty':
+        return 'not-empty'
       case 'already-exists':
         return 'already-exists'
       case 'too-large':
         return 'too-large'
       case 'conflict':
         return 'conflict'
+      case 'quota-exceeded':
+        return 'quota-exceeded'
       default:
         return 'internal'
     }
@@ -223,6 +238,7 @@ export abstract class FrameSession {
   protected frame: FrameHandle | null = null
   protected phase: FrameSessionPhase = 'mounting'
   protected readonly listing: ListingBroker
+  protected readonly workspaceFiles: WorkspaceFileBroker | undefined
   protected readonly violations: ViolationBudget
 
   private readyTimer: ReturnType<typeof setTimeout> | null = null
@@ -236,6 +252,8 @@ export abstract class FrameSession {
   private newFileAbort: AbortController | null = null
   private newFileWindow: { start: number; count: number } | null = null
   private intentWindow: { start: number; count: number } | null = null
+  private fileOperationWindow: { start: number; count: number } | null = null
+  private readonly fileOperationIds = new Set<string>()
   private readonly liveCommandInvocations = new Set<string>()
   private readonly commandResultListeners = new Set<(envelope: Envelope) => void>()
   private readonly closeListeners = new Set<(reason: 'closed' | 'error') => void>()
@@ -250,6 +268,7 @@ export abstract class FrameSession {
     this.clearTimeoutImpl =
       options.clearTimeoutImpl ?? (clearTimeout.bind(globalThis) as typeof clearTimeout)
     this.violations = new ViolationBudget(() => this.fail('protocol-violation', 'active'))
+    this.workspaceFiles = options.workspaceFiles
     this.listing = new ListingBroker({
       list: (path, listOptions) =>
         this.options.session.forPlugin(this.options.plugin.pluginId).list(path, listOptions),
@@ -405,6 +424,7 @@ export abstract class FrameSession {
     this.cancelFilePicker()
     this.cancelNewFile()
     this.listing.reset()
+    this.fileOperationIds.clear()
     this.liveCommandInvocations.clear()
     this.onClosing()
     this.notifyClosed('closed')
@@ -431,6 +451,7 @@ export abstract class FrameSession {
     this.cancelFilePicker()
     this.cancelNewFile()
     this.listing.reset()
+    this.fileOperationIds.clear()
     this.readings.clear()
     this.readIds.clear()
     this.liveCommandInvocations.clear()
@@ -516,6 +537,7 @@ export abstract class FrameSession {
     this.cancelFilePicker()
     this.cancelNewFile()
     this.listing.reset()
+    this.fileOperationIds.clear()
     this.liveCommandInvocations.clear()
     this.onClosing()
     this.frame?.close()
@@ -532,6 +554,7 @@ export abstract class FrameSession {
     this.cancelFilePicker()
     this.cancelNewFile()
     this.listing.reset()
+    this.fileOperationIds.clear()
     this.readings.clear()
     this.readIds.clear()
     this.liveCommandInvocations.clear()
@@ -596,6 +619,21 @@ export abstract class FrameSession {
         return
       case 'plugin/request-new-file':
         void this.handleRequestNewFile(envelope)
+        return
+      case 'plugin/mkdir':
+        void this.handleMkdir(envelope)
+        return
+      case 'plugin/write-file':
+        void this.handleWriteFile(envelope)
+        return
+      case 'plugin/delete-file':
+        void this.handleDeleteFile(envelope)
+        return
+      case 'plugin/delete-directory':
+        void this.handleDeleteDirectory(envelope)
+        return
+      case 'plugin/stat':
+        void this.handleStat(envelope)
         return
       case 'plugin/request-list':
         void this.handleRequestList(envelope)
@@ -692,6 +730,7 @@ export abstract class FrameSession {
         requestFiles: hasWorkspaceRead(this.plugin.permissions),
         filePicker: this.options.onRequestFiles !== undefined,
         createFile: this.options.onRequestNewFile !== undefined,
+        workspaceFiles: this.workspaceFiles !== undefined,
         directoryListing: true,
         localEvents: true,
         openFile: true,
@@ -1054,6 +1093,282 @@ export abstract class FrameSession {
     }
     this.post('shell/new-file-result', { path: outcome.path, version: outcome.version }, id)
     this.log(`${this.logPrefix}-new-file`, 'created', outcome.path)
+  }
+
+  private async handleMkdir(envelope: Envelope): Promise<void> {
+    const id = envelope.id
+    if (!id) {
+      this.violation(envelope)
+      return
+    }
+    const payload = envelope.payload
+    if (
+      !isPlainObject(payload) ||
+      typeof payload.path !== 'string' ||
+      (payload.recursive !== undefined && typeof payload.recursive !== 'boolean') ||
+      Object.keys(payload).some((key) => key !== 'path' && key !== 'recursive')
+    ) {
+      this.violation(envelope)
+      return
+    }
+    if (!this.requireWorkspaceFiles(id, 'mkdir')) return
+    if (!this.requireWritable(id, 'mkdir')) return
+    const path = this.operationPath(id, payload.path, 'mkdir')
+    if (!path || !this.beginFileOperation(id, 'mkdir')) return
+    try {
+      const stat = await this.workspaceFiles!.mkdir(this.fileTarget(), path, {
+        recursive: payload.recursive === true,
+      })
+      if (this.phase !== 'active') return
+      this.post('shell/mkdir-result', { path: stat.path }, id)
+      this.log(`${this.logPrefix}-files`, 'mkdir', path)
+    } catch (error) {
+      if (this.phase !== 'active') return
+      const code = shellCodeFor(error)
+      this.sendError(code, id)
+      this.log(`${this.logPrefix}-files`, code, path)
+    } finally {
+      this.fileOperationIds.delete(id)
+    }
+  }
+
+  private async handleWriteFile(envelope: Envelope): Promise<void> {
+    const id = envelope.id
+    if (!id) {
+      this.violation(envelope)
+      return
+    }
+    const payload = envelope.payload
+    if (
+      !isPlainObject(payload) ||
+      typeof payload.path !== 'string' ||
+      (payload.create !== undefined && typeof payload.create !== 'boolean') ||
+      (payload.replace !== undefined && typeof payload.replace !== 'boolean') ||
+      (payload.expectedVersion !== undefined && typeof payload.expectedVersion !== 'string') ||
+      Object.keys(payload).some(
+        (key) =>
+          key !== 'path' &&
+          key !== 'text' &&
+          key !== 'bytes' &&
+          key !== 'create' &&
+          key !== 'replace' &&
+          key !== 'expectedVersion',
+      )
+    ) {
+      this.violation(envelope)
+      return
+    }
+    const hasText = typeof payload.text === 'string'
+    const hasBytes = payload.bytes instanceof ArrayBuffer || ArrayBuffer.isView(payload.bytes)
+    if (hasText === hasBytes) {
+      this.violation(envelope)
+      return
+    }
+    const create = payload.create !== false
+    const replace = payload.replace !== false
+    if (!create && !replace) {
+      this.violation(envelope)
+      return
+    }
+    if (!this.requireWorkspaceFiles(id, 'write-file')) return
+    if (!this.requireWritable(id, 'write-file')) return
+    const path = this.operationPath(id, payload.path, 'write-file')
+    if (!path || !this.beginFileOperation(id, 'write-file')) return
+
+    let bytes: Uint8Array
+    if (hasText) {
+      bytes = new TextEncoder().encode(payload.text as string)
+    } else if (payload.bytes instanceof ArrayBuffer) {
+      bytes = new Uint8Array(payload.bytes.slice(0))
+    } else {
+      const view = payload.bytes as ArrayBufferView
+      bytes = new Uint8Array(view.byteLength)
+      bytes.set(new Uint8Array(view.buffer, view.byteOffset, view.byteLength))
+    }
+    if (bytes.byteLength > MAX_WORKSPACE_FILE_BYTES) {
+      this.sendError(
+        'too-large',
+        id,
+        `Workspace files are limited to ${MAX_WORKSPACE_FILE_BYTES} bytes; this write is ${bytes.byteLength} bytes.`,
+      )
+      this.log(`${this.logPrefix}-files`, 'too-large', path)
+      this.fileOperationIds.delete(id)
+      return
+    }
+
+    const options: WorkspaceFileWriteOptions = {
+      create,
+      replace,
+      ...(payload.expectedVersion === undefined
+        ? {}
+        : { expectedVersion: payload.expectedVersion as string }),
+    }
+    try {
+      const stat = await this.workspaceFiles!.writeFile(this.fileTarget(), path, bytes, options)
+      if (this.phase !== 'active') return
+      this.post('shell/write-result', { path: stat.path, version: stat.version }, id)
+      this.log(`${this.logPrefix}-files`, 'write', path)
+    } catch (error) {
+      if (this.phase !== 'active') return
+      const code = shellCodeFor(error)
+      this.sendError(code, id)
+      this.log(`${this.logPrefix}-files`, code, path)
+    } finally {
+      this.fileOperationIds.delete(id)
+    }
+  }
+
+  private async handleDeleteFile(envelope: Envelope): Promise<void> {
+    await this.handleDeleteEntry(envelope, 'file')
+  }
+
+  private async handleDeleteDirectory(envelope: Envelope): Promise<void> {
+    await this.handleDeleteEntry(envelope, 'directory')
+  }
+
+  private async handleDeleteEntry(envelope: Envelope, kind: 'file' | 'directory'): Promise<void> {
+    const id = envelope.id
+    if (!id) {
+      this.violation(envelope)
+      return
+    }
+    const payload = envelope.payload
+    if (
+      !isPlainObject(payload) ||
+      typeof payload.path !== 'string' ||
+      Object.keys(payload).some((key) => key !== 'path')
+    ) {
+      this.violation(envelope)
+      return
+    }
+    const operation = kind === 'file' ? 'delete-file' : 'delete-directory'
+    if (!this.requireWorkspaceFiles(id, operation)) return
+    if (!this.requireWritable(id, operation)) return
+    const path = this.operationPath(id, payload.path, operation)
+    if (!path || !this.beginFileOperation(id, operation)) return
+    try {
+      if (kind === 'file') {
+        await this.workspaceFiles!.deleteFile(this.fileTarget(), path)
+      } else {
+        await this.workspaceFiles!.deleteDirectory(this.fileTarget(), path)
+      }
+      if (this.phase !== 'active') return
+      this.post('shell/delete-result', { path }, id)
+      this.log(`${this.logPrefix}-files`, operation, path)
+    } catch (error) {
+      if (this.phase !== 'active') return
+      const code = shellCodeFor(error)
+      this.sendError(code, id)
+      this.log(`${this.logPrefix}-files`, code, path)
+    } finally {
+      this.fileOperationIds.delete(id)
+    }
+  }
+
+  private async handleStat(envelope: Envelope): Promise<void> {
+    const id = envelope.id
+    if (!id) {
+      this.violation(envelope)
+      return
+    }
+    const payload = envelope.payload
+    if (
+      !isPlainObject(payload) ||
+      typeof payload.path !== 'string' ||
+      Object.keys(payload).some((key) => key !== 'path')
+    ) {
+      this.violation(envelope)
+      return
+    }
+    if (!this.requireWorkspaceFiles(id, 'stat')) return
+    const path = this.operationPath(id, payload.path, 'stat')
+    if (!path || !this.beginFileOperation(id, 'stat')) return
+    try {
+      const stat = await this.workspaceFiles!.stat(this.fileTarget(), path)
+      if (this.phase !== 'active') return
+      this.post(
+        'shell/stat-result',
+        {
+          path: stat.path,
+          kind: stat.kind,
+          ...(stat.kind === 'file' ? { size: stat.size, version: stat.version } : {}),
+        },
+        id,
+      )
+      this.log(`${this.logPrefix}-files`, 'stat', path)
+    } catch (error) {
+      if (this.phase !== 'active') return
+      const code = shellCodeFor(error)
+      this.sendError(code, id)
+      this.log(`${this.logPrefix}-files`, code, path)
+    } finally {
+      this.fileOperationIds.delete(id)
+    }
+  }
+
+  private requireWorkspaceFiles(id: string, operation: string): boolean {
+    if (!hasWorkspaceFiles(this.plugin.permissions)) {
+      this.sendError('permission-denied', id)
+      this.log(`${this.logPrefix}-files`, 'permission-denied', operation)
+      return false
+    }
+    if (!this.workspaceFiles) {
+      this.sendError('unsupported-message', id)
+      this.log(`${this.logPrefix}-files`, 'unsupported-message', operation)
+      return false
+    }
+    return true
+  }
+
+  private requireWritable(id: string, operation: string): boolean {
+    if (this.options.session.capabilities().writable) return true
+    this.sendError('permission-denied', id)
+    this.log(`${this.logPrefix}-files`, 'permission-denied', operation)
+    return false
+  }
+
+  private operationPath(id: string, raw: string, operation: string): WorkspacePath | null {
+    if (HOST_ABSOLUTE_PATH.test(raw) || raw.split('/').includes('..')) {
+      this.sendError('permission-denied', id)
+      this.log(`${this.logPrefix}-files`, 'permission-denied', operation)
+      return null
+    }
+    try {
+      const path = resolveSessionPath(this.options.readBasePath, raw)
+      if (isReservedPath(path, this.options.session.capabilities().caseSensitive)) {
+        this.sendError('permission-denied', id)
+        this.log(`${this.logPrefix}-files`, 'permission-denied', operation)
+        return null
+      }
+      return path
+    } catch {
+      this.sendError('permission-denied', id)
+      this.log(`${this.logPrefix}-files`, 'permission-denied', operation)
+      return null
+    }
+  }
+
+  private beginFileOperation(id: string, operation: string): boolean {
+    const now = Date.now()
+    if (!this.fileOperationWindow || now - this.fileOperationWindow.start >= INTENT_WINDOW_MS) {
+      this.fileOperationWindow = { start: now, count: 0 }
+    }
+    if (
+      this.fileOperationWindow.count >= MAX_FILE_OPERATIONS_PER_SECOND ||
+      this.fileOperationIds.has(id) ||
+      this.fileOperationIds.size >= MAX_IN_FLIGHT_REQUESTS
+    ) {
+      this.sendError('rate-limited', id)
+      this.log(`${this.logPrefix}-files`, 'rate-limited', operation)
+      return false
+    }
+    this.fileOperationWindow.count += 1
+    this.fileOperationIds.add(id)
+    return true
+  }
+
+  private fileTarget(): { identity: string; pluginId: string } {
+    return { identity: this.plugin.identity, pluginId: this.plugin.pluginId }
   }
 
   private async handleRequestList(envelope: Envelope): Promise<void> {

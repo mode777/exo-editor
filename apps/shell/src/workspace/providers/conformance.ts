@@ -135,6 +135,18 @@ export function runProviderConformance(
       await expectCode(() => handle.stat('/nested'), 'not-found')
     })
 
+    it('rejects a non-recursive removal of a non-empty directory', async () => {
+      const handle = await seeded(createProvider())
+      await handle.mkdir('/nested')
+      await handle.write('/nested/child.txt', bytes('child'), { create: true })
+
+      await expectCode(() => handle.remove('/nested'), 'not-empty')
+      expect((await handle.stat('/nested')).kind).toBe('directory')
+      expect(text(await handle.read('/nested/child.txt'))).toBe('child')
+
+      await handle.remove('/nested', { recursive: true })
+    })
+
     it('moves a path and reports the new stat', async () => {
       const handle = await seeded(createProvider())
       const moved = await handle.move('/a.txt', '/b.txt')

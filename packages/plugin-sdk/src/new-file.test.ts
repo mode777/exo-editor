@@ -33,6 +33,7 @@ function init(overrides: Partial<EditorInit> = {}): EditorInit {
       requestFiles: true,
       filePicker: true,
       createFile: true,
+      workspaceFiles: true,
       directoryListing: true,
       localEvents: true,
       openFile: true,
@@ -128,6 +129,7 @@ describe('new-file client', () => {
     const oldCapabilities = {
       ...init().capabilities,
       createFile: false,
+      workspaceFiles: true,
     }
     const old = await connect({ capabilities: oldCapabilities })
     await expect(old.editor.requestNewFile({ text: 'x' })).rejects.toMatchObject({

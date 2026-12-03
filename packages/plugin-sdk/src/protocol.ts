@@ -5,7 +5,7 @@
  */
 
 export const PROTOCOL_VERSION = '1'
-export const SDK_VERSION = '1.11.0'
+export const SDK_VERSION = '1.12.0'
 
 export const READY_TIMEOUT_MS = 10_000
 export const REGISTRATION_TIMEOUT_MS = 10_000
@@ -14,13 +14,14 @@ export const MAX_ID_LENGTH = 64
 export const MAX_LOCAL_EVENT_BYTES = 1024 * 1024
 export const MAX_VIEW_PAYLOAD_BYTES = 64 * 1024
 export const MAX_NEW_FILE_BYTES = 8 * 1024 * 1024
+export const MAX_WORKSPACE_FILE_BYTES = 8 * 1024 * 1024
 
 const LOCAL_TOPIC_PATTERN = /^local\/[a-z0-9][a-z0-9._-]{0,63}$/
 
 export type PluginMode = 'register' | 'editor' | 'view'
 export type ThemeName = 'dark' | 'light' | 'high-contrast'
 export type PluginPermission =
-  'workspace:read' | 'workspace:write' | 'workspace:list' | 'events:subscribe'
+  'workspace:read' | 'workspace:write' | 'workspace:list' | 'workspace:files' | 'events:subscribe'
 
 export interface Envelope<T = unknown> {
   exo: 1
@@ -40,9 +41,11 @@ export type ShellErrorCode =
   | 'not-found'
   | 'not-a-file'
   | 'not-a-directory'
+  | 'not-empty'
   | 'already-exists'
   | 'too-large'
   | 'conflict'
+  | 'quota-exceeded'
   | 'rate-limited'
   | 'unsupported-topic'
   | 'internal'
@@ -98,6 +101,8 @@ export interface EditorCapabilities {
   filePicker: boolean
   /** Shell support bit for `plugin/request-new-file`; false on older shells. */
   createFile: boolean
+  /** Shell support bit for general workspace file operations; false on older shells. */
+  workspaceFiles: boolean
   /** Shell support bit for `plugin/request-list`; false on older shells. */
   directoryListing: boolean
   /** Shell support bit for plugin-local publication and subscription. */
@@ -144,6 +149,29 @@ export interface NewFileOptions {
 }
 
 export interface NewFileResult {
+  path: string
+  version: string
+}
+
+export interface WorkspaceFileStat {
+  path: string
+  kind: 'file' | 'directory'
+  /** Present for files only. */
+  size?: number
+  /** Present for files only; opaque content version. */
+  version?: string
+}
+
+export interface WorkspaceFileWriteOptions {
+  /** Allow creating a missing target; defaults to true. */
+  create?: boolean
+  /** Allow replacing an existing target; defaults to true. */
+  replace?: boolean
+  /** Fail with `conflict` when the current version differs. */
+  expectedVersion?: string
+}
+
+export interface WorkspaceFileWriteResult {
   path: string
   version: string
 }
