@@ -546,6 +546,10 @@
       state.buffer = payload.text
     }
     render()
+    if (fixtureMode === 'files') {
+      // Stay clean on open so file operations cannot be confused with a save.
+      return
+    }
     if (fixtureMode === 'local-events') {
       // Stay clean on open so the local-event check does not prompt a save.
       return
