@@ -118,6 +118,24 @@ The plugin-host fixture gets a `**/*.files.txt` visible handler with buttons for
 6. Extend the fixture and run the local verify gate, then deploy and record deployed acceptance.
 7. Rollback is a normal revert of the change; the permission is additive and older shells reject manifests that require it through `engines.exo`.
 
+## Deployed verification
+
+Verified on 2026-12-03 against deployed commit `6fb0837` at
+`https://mode777.github.io/exo-editor/` (CI run `47120680403`) with
+`chrome-headless-shell` 131 and an OPFS workspace mounted through a
+`showDirectoryPicker` stub. The fixture page reported
+`capabilities.workspaceFiles: true`; mkdir (including recursive), create,
+replace, create-only collision (`already-exists`), stale `expectedVersion`
+(`conflict`), stat, exists, deletion of a file and an empty directory, and
+`not-empty` for a non-empty directory all matched the contract. No tab opened
+and the fixture stayed clean during the operations. A same-version pair of
+writes produced one success and one `conflict`; eight 8 MiB writes filled the
+64 MiB budget and the ninth returned `quota-exceeded`. Switching workspaces
+disposed the old handler frame and a second workspace ran the same operations
+with fresh state. The deployed template and reference code plugins still
+mounted their editor frames with their existing permissions. The browser
+console and page-error list were empty.
+
 ## Open Questions
 
 None blocking. The exact quota value and per-file cap are recorded as 64 MiB and 8 MiB; they can be revisited in a later change without changing the message shapes or permission model.

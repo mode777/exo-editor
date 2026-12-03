@@ -37,14 +37,14 @@
 - [x] 5.3 Update `.agents/skills/create-exo-plugin/SKILL.md` with the permission, create/replace example and deployed verification step; verify the skill still has no reference to a cache-specific API.
 - [x] 5.4 Update `docs/security-review.md` with the new permission, path/reserved/quota controls, mutation evidence that fails when a check is removed, and the documented broad-write tradeoff; verify the review names every control required by the spec.
 - [x] 5.5 Add the `0.14.0` changelog entry with shell `0.14.0`, protocol `1`, manifest schema `1`, SDK `1.12.0` and no breaking changes; verify `npm test --workspace @exo/shell -- changelog.test.ts` and `quality/changelog.test.ts`.
-- [ ] 5.6 Add the change to the post-layer summary in `ROADMAP.md` and `AGENTS.md` after implementation, including the new permission and SDK version; verify the text agrees with `docs/releases.md` and the changelog.
+- [x] 5.6 Add the change to the post-layer summary in `ROADMAP.md` and `AGENTS.md` after implementation, including the new permission and SDK version; verify the text agrees with `docs/releases.md` and the changelog.
 
 ## 6. Integration and deployed acceptance
 
 - [x] 6.1 Run the full local gate: `npm ci`, `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm test`, `npm run build`, budget/CSP/elements/dist checks, plugin builds and copies, marketplace check and `openspec validate --all`.
-- [ ] 6.2 Push `main` and wait for the CI `verify` job to deploy `apps/shell/dist` to `https://mode777.github.io/exo-editor/`; record the deployed commit and URL.
-- [ ] 6.3 On the deployed shell with the fixture manifest, verify the permission prompt, mkdir, create, replace, create-only collision, version conflict, file delete, empty-directory delete and `not-empty`, quota/`too-large`, concurrent writes, change events and workspace-switch reset; capture the observations in the change design or `ROADMAP.md`.
-- [ ] 6.4 Verify the SDK/template and reference code plugin still load on the deployed shell with their existing permissions and that a manifest without `workspace:files` sees no file-operation UI or capability bit.
+- [x] 6.2 Push `main` and wait for the CI `verify` job to deploy `apps/shell/dist` to `https://mode777.github.io/exo-editor/`; record the deployed commit and URL.
+- [x] 6.3 On the deployed shell with the fixture manifest, verify the permission prompt, mkdir, create, replace, create-only collision, version conflict, file delete, empty-directory delete and `not-empty`, quota/`too-large`, concurrent writes, change events and workspace-switch reset; capture the observations in the change design or `ROADMAP.md`.
+- [x] 6.4 Verify the SDK/template and reference code plugin still load on the deployed shell with their existing permissions and that a manifest without `workspace:files` sees no file-operation UI or capability bit.
 
 ## Workflow follow-up
 

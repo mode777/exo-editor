@@ -1050,7 +1050,19 @@ per-plugin workspace budget, non-recursive directory deletion with `not-empty`,
 path/reserved-path containment and a stable permission-denied path. Shell
 `0.14.0`, SDK `1.12.0`, protocol `1` and manifest schema `1`; adding the
 permission re-prompts consent. The fixture adds a `*.files.txt` file-operation
-page; deployed verification is recorded here after the Pages deploy.
+page. Verified against deployed commit `6fb0837` (CI run `47120680403`) on
+2026-12-03 with `chrome-headless-shell` 131 and an OPFS workspace through a
+`showDirectoryPicker` stub: the fixture advertised `capabilities.workspaceFiles`,
+mkdir/create/replace/create-only collision, `conflict`, stat, exists, non-empty
+and empty-directory deletes all returned the expected results, no tab opened and
+the document stayed clean; two same-version writes produced one success and one
+`conflict`; eight 8 MiB writes filled the 64 MiB budget and the ninth returned
+`quota-exceeded`; switching workspaces disposed the old handler and a second
+workspace ran the same operations with fresh state; the deployed template and
+code plugins still mounted their editor frames with their existing permissions.
+The browser console and page-error list were empty. The deployed evidence is
+recorded in the change design; the change is ready to archive as
+`2026-12-03-plugin-workspace-files` with its deltas synced into the main specs.
 
 ---
 
