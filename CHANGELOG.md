@@ -3,6 +3,39 @@
 All notable changes to Exo Editor are recorded here. The version axes and the
 release process are in [`docs/releases.md`](./docs/releases.md).
 
+## [0.15.0] - 2026-12-04
+
+Additive post-release update: save progress and success toasts.
+
+### Added
+
+- A shell-owned bottom-right toast stack shared by save feedback and plugin
+  command failure notices, so both use one accessible live region without
+  overlapping.
+- Immediate `Saving <path>` feedback for every save started by the Save action,
+  the close prompt, plugin management or an id-less `plugin/request-save`. The
+  toast stays visible while the write is pending.
+- Transition to `Saved <path>` on success and auto-dismiss after about two
+  seconds; dismissing a toast does not cancel the write and suppresses that
+  save's result toast.
+- Workspace-scoped cleanup on switch, disconnect and disposal, decorative
+  progress animation with `prefers-reduced-motion` support, and keyboard-
+  dismissible controls whose accessible names include the path.
+- Save failures remain inline in the document banner; no global error toast is
+  introduced.
+
+### Compatibility
+
+- Shell: `0.15.0`
+- Protocol: `1`
+- Manifest schema: `1`
+- Marketplace feed schema: `1`
+- SDK: `1.12.0`
+
+### Breaking
+
+- None. No plugin-facing message, manifest field, provider method or SDK change.
+
 ## [0.14.0] - 2026-12-03
 
 Additive post-release update: general workspace file operations for plugins.

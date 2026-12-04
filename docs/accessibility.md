@@ -10,6 +10,7 @@ Exo owns these surfaces and checks them:
 
 - explorer (workspace header and its actions, tree, banners, context menu, inline rename)
 - document area (text editor, plugin frame surface, content-view chrome and placeholder, banners, actions)
+- shell toast stack (save progress/success and plugin command notices)
 - plugin panels (side-bar header action, bottom tab strip and shell-owned placeholder)
 - secondary-view picker
 - extensions view (search, Installed and Marketplace sections, rows, install/manage actions, feed errors)
@@ -35,7 +36,8 @@ npm test --workspace @exo/shell -- --run \
   src/a11y.test.tsx \
   src/accessibility-contrast.test.ts \
   src/components/useModalDialog.test.tsx \
-  src/extensions/ExtensionsView.test.tsx
+  src/extensions/ExtensionsView.test.tsx \
+  src/workbench/ShellToasts.test.tsx
 ```
 
 - `src/a11y.test.tsx` renders each Exo-owned surface and runs `axe-core` 4.14.1
@@ -69,8 +71,10 @@ npm test --workspace @exo/shell -- --run \
   the matching plugin's commands only, an accessible name that includes the
   plugin, and an axe scan. `src/explorer/ExplorerView.commands.test.tsx` covers
   the explorer context menu, plugin attribution, the ten-entry cap, Escape and
-  an axe scan. `src/workbench/CommandNotices.test.tsx` covers the bounded
-  plain-text notice, manual dismissal and auto-dismiss.
+  an axe scan. `src/workbench/ShellToasts.test.tsx` covers the shared stack:
+  command failure notices, save progress and saved states, the decorative
+  spinner, keyboard dismissal with a path-bearing name, auto-dismiss and an axe
+  scan. `src/a11y.test.tsx` includes the save toast stack in its surface scans.
 
 `axe-core` cannot evaluate `color-contrast` in jsdom (no layout or canvas), so
 that rule is disabled in the test helper and covered by the token test instead.
@@ -103,8 +107,13 @@ Run against the deployed URL with the demo workspace from
    shows the whole tree; the header actions are New File, New Folder, Refresh
    Explorer and Collapse Folders in Explorer. Focus stays on a valid row after
    each change.
-3. Open a file, press Tab into the editor, type, press Ctrl/Cmd+S. The tab dirty
-   dot clears and focus does not jump out of the editor.
+3. Open a file, press Tab into the editor, type, press Ctrl/Cmd+S. A polite
+   `Saving <path>` toast appears, becomes `Saved <path>`, and dismisses after
+   about two seconds; the tab dirty dot clears and focus does not jump out of
+   the editor. Repeat with a large file or a slow workspace and confirm the
+   `Saving` toast stays visible while the write runs. Tab to its Dismiss control,
+   confirm its accessible name includes the path, and run it without cancelling
+   the save. With reduced motion enabled, the spinner does not animate.
 4. Open Settings from the palette. Focus enters the dialog, Tab and Shift+Tab
    cycle inside it, Escape closes it and focus returns to the status-bar control
    or palette entry that opened it.

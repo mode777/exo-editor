@@ -10,7 +10,7 @@ replace the contracts; the normative version rules are in
 
 | Axis              | Current | Where it lives                                                         | Meaning                                                                      |
 | ----------------- | ------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Shell SemVer      | `0.14.0` | `apps/shell/package.json`, `SHELL_VERSION`, advertised in `shell/init` | The deployed shell release; independent of the protocol major                |
+| Shell SemVer      | `0.15.0` | `apps/shell/package.json`, `SHELL_VERSION`, advertised in `shell/init` | The deployed shell release; independent of the protocol major                |
 | Protocol major    | `1`     | Envelope `exo: 1`, `PROTOCOL_VERSION`, handshake                       | The wire compatibility axis; the shell accepts exactly one major per release |
 | Manifest schema   | `1`     | `manifest.schemaVersion` / `exo.json` `schemaVersion`                  | The manifest shape; a new version needs a validator and a consent re-prompt  |
 | Marketplace feed  | `1`     | `marketplace.json` `schemaVersion` and `marketplace-sources.json`      | Discovery shape; independent of protocol and manifest versions               |
@@ -25,9 +25,12 @@ SDK version answers "which client API is this".
 ## Current release
 
 The first public release is shell `0.1.0`, protocol `1`, manifest schema `1`,
-SDK `1.1.0`, dated 2026-11-16. The current shell is `0.14.0`, protocol `1`,
+SDK `1.1.0`, dated 2026-11-16. The current shell is `0.15.0`, protocol `1`,
 manifest schema `1`, marketplace feed schema `1` and SDK `1.12.0`, dated
-2026-12-03; `0.14.0` adds the `workspace:files` permission and general workspace
+2026-12-04; `0.15.0` adds save progress and success toasts in a shared shell
+notification stack, including immediate `Saving` feedback for long writes and a
+two-second `Saved` confirmation, with no protocol, manifest or SDK change.
+`0.14.0` adds the `workspace:files` permission and general workspace
 file operations for plugins, with `mkdir`, `writeFile`, `deleteFile`,
 `deleteDirectory`, `stat` and `exists`, the `not-empty` error and SDK `1.12.0`.
 `0.13.0` adds shell-owned Undo/Redo menu, palette and shortcut

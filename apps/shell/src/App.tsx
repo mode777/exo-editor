@@ -27,7 +27,7 @@ import {
 import { workbenchMenus } from './workbench/menus'
 import { createQuickOpenProvider } from './workbench/quick-open'
 import { ExoStatusBar } from './workbench/status-bar'
-import { CommandNotices } from './workbench/CommandNotices'
+import { ShellToasts } from './workbench/ShellToasts'
 import { activeDocumentPath, configurePresetStore, installCloseGuard } from './workbench/tabs'
 import type { EditorCandidate } from './plugins/registry'
 import { derivePluginWorkbench, pluginViewId } from './workbench/plugin-views'
@@ -456,7 +456,7 @@ function Shell({ runtime }: { runtime: WorkspaceRuntime }) {
         statusBar={<ExoStatusBar />}
         initialSession={EMPTY_SESSION}
       />
-      <CommandNotices />
+      <ShellToasts />
       <SettingsDialog
         open={settingsOpen}
         section={settingsSection}

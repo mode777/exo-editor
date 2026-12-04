@@ -93,11 +93,23 @@ export interface DocumentState {
   loadId: number
 }
 
+export type SaveEvent =
+  | { kind: 'started'; path: WorkspacePath }
+  | { kind: 'succeeded'; path: WorkspacePath }
+  | { kind: 'failed'; path: WorkspacePath }
+  | { kind: 'cancelled'; path: WorkspacePath }
+
+interface SaveToken {
+  settled: boolean
+}
+
 export interface DocumentStoreOptions {
   getSession: () => WorkspaceSession | null
   onDirtyChange?: (path: WorkspacePath, dirty: boolean) => void
   /** A successful write from either surface; the event bus publishes it. */
   onSaved?: (change: WorkspaceChange) => void
+  /** Non-blocking save feedback for the shell toast surface. */
+  onSaveEvent?: (event: SaveEvent) => void
   editors?: DocumentEditorHost
 }
 
@@ -126,6 +138,7 @@ export class DocumentStore {
   private readonly pendingOpens = new Map<WorkspacePath, Promise<DocumentState | undefined>>()
   private readonly pendingSaves = new Map<WorkspacePath, Promise<boolean>>()
   private readonly saveControllers = new Map<WorkspacePath, AbortController>()
+  private readonly saveTokens = new Map<WorkspacePath, SaveToken>()
   private readonly preferredEditors = new Map<WorkspacePath, EditorCandidate>()
   private readonly textOnly = new Set<WorkspacePath>()
   private readonly openNotices = new Map<WorkspacePath, string>()
@@ -264,7 +277,7 @@ export class DocumentStore {
     const snapshotText = document.text
     const version = document.version
     const controller = new AbortController()
-    this.saveControllers.set(path, controller)
+    const token = this.beginSave(path, controller)
 
     const promise = (async () => {
       try {
@@ -289,6 +302,7 @@ export class DocumentStore {
         this.emit(path)
         this.options.onDirtyChange?.(path, dirty)
         this.options.onSaved?.({ kind: 'changed', path, stat })
+        this.finishSave(path, token, 'succeeded')
         return true
       } catch (error) {
         if (generation !== this.generation) return false
@@ -302,9 +316,12 @@ export class DocumentStore {
           external: mapped.code === 'conflict' ? 'changed' : current.external,
         })
         this.emit(path)
+        this.finishSave(path, token, 'failed')
         return false
       } finally {
-        this.saveControllers.delete(path)
+        this.finishSave(path, token, 'cancelled')
+        if (this.saveControllers.get(path) === controller) this.saveControllers.delete(path)
+        if (this.saveTokens.get(path) === token) this.saveTokens.delete(path)
         this.pendingSaves.delete(path)
       }
     })()
@@ -329,7 +346,7 @@ export class DocumentStore {
     const generation = this.generation
     const dirtyBefore = editors.dirtySequence(path)
     const controller = new AbortController()
-    this.saveControllers.set(path, controller)
+    const token = this.beginSave(path, controller)
 
     const promise = (async () => {
       try {
@@ -340,6 +357,7 @@ export class DocumentStore {
             code: request.code,
             message: request.code === 'timeout' ? 'The plugin did not respond in time.' : undefined,
           })
+          this.finishSave(path, token, 'failed')
           return false
         }
         const bytes =
@@ -361,6 +379,7 @@ export class DocumentStore {
             code: shellCodeFor(mapped.code),
             external: mapped.code === 'conflict' ? 'changed' : undefined,
           })
+          this.finishSave(path, token, 'failed')
           return false
         }
         if (generation !== this.generation) return false
@@ -380,9 +399,12 @@ export class DocumentStore {
         this.emit(path)
         this.options.onDirtyChange?.(path, dirty)
         this.options.onSaved?.({ kind: 'changed', path, stat })
+        this.finishSave(path, token, 'succeeded')
         return true
       } finally {
-        this.saveControllers.delete(path)
+        this.finishSave(path, token, 'cancelled')
+        if (this.saveControllers.get(path) === controller) this.saveControllers.delete(path)
+        if (this.saveTokens.get(path) === token) this.saveTokens.delete(path)
         this.pendingSaves.delete(path)
       }
     })()
@@ -492,6 +514,8 @@ export class DocumentStore {
 
   clear(): void {
     this.generation += 1
+    for (const [path, token] of this.saveTokens) this.finishSave(path, token, 'cancelled')
+    this.saveTokens.clear()
     for (const controller of this.saveControllers.values()) controller.abort()
     this.saveControllers.clear()
     this.pendingSaves.clear()
@@ -793,8 +817,28 @@ export class DocumentStore {
     this.emit(path)
   }
 
+  private beginSave(path: WorkspacePath, controller: AbortController): SaveToken {
+    const token: SaveToken = { settled: false }
+    this.saveControllers.set(path, controller)
+    this.saveTokens.set(path, token)
+    this.options.onSaveEvent?.({ kind: 'started', path })
+    return token
+  }
+
+  private finishSave(
+    path: WorkspacePath,
+    token: SaveToken,
+    kind: 'succeeded' | 'failed' | 'cancelled',
+  ): void {
+    if (token.settled) return
+    token.settled = true
+    this.options.onSaveEvent?.({ kind, path })
+  }
+
   private abortSave(path: WorkspacePath): void {
     this.saveControllers.get(path)?.abort()
+    const token = this.saveTokens.get(path)
+    if (token) this.finishSave(path, token, 'cancelled')
     this.saveControllers.delete(path)
   }
 

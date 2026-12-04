@@ -175,6 +175,15 @@ apps/shell/budget.json` in the `verify` job. A change that needs a larger budget
 must update the file and explain why in the change; the runtime budgets above are
 independent of it.
 
+The `save-toasts` change adds the save-toast controller and the shared toast
+stack styles. The measured build is 189,232 JS and 14,595 CSS gzip bytes, an
+increase of 963 JS and 139 CSS bytes over the previous measured build. The JS
+ceiling stays at 190,000 with 768 bytes of headroom; the CSS ceiling rises from
+14,600 to 14,900 because the previous 144-byte allowance left only 5 bytes. The
+305-byte allowance keeps 305 bytes of headroom for small copy or token
+changes. No dependency, font or vendored asset is added, and the change does not
+alter a runtime budget.
+
 The `plugin-workspace-files` change raises the JS ceiling from 186,000 to
 190,000 gzip bytes. The shared per-plugin file-operation broker, five message
 paths, permission/consent copy and SDK types measure 188,269 JS gzip bytes

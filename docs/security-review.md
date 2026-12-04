@@ -31,11 +31,12 @@ reverting. Findings are recorded in [Findings](#findings).
 | 11 | User-mediated file picker | `plugin-protocol` - File picker request; `plugin-file-editors` - User-mediated file selection | `plugins/file-picker.ts`, `plugins/handler.ts` (active/visible/focused gate, reserved-path re-check), `document/FilePickerDialog.tsx` | `handler.test.ts`, `handlers.test.ts`, `file-picker.test.ts`, `FilePickerDialog.test.tsx`, `sdk-conformance.test.ts` |
 | 12 | Plugin-local event isolation | `plugin-events` - Plugin-local topic namespace; Delivery semantics; Limits and failure isolation | `plugins/events.ts` (identity filter, per-identity sequences, per-frame rate), `plugins/handler.ts` (`plugin/publish` validation) | `events.test.ts`, `handler.test.ts`, `registration.test.ts`, `sdk-conformance.test.ts` |
 | 13 | View surfaces and navigation intents | `plugin-views` - Panel contributions; Content-view contributions; Navigation and panel intents; Cross-plugin content views; View lifecycle | `plugins/frame-session.ts` (shared gate, path and intent checks), `plugins/view-session.ts`, `plugins/view-pool.ts` (lazy mount, caps, surfaces), `workspace/runtime.ts` (open-file/view/panel resolution) | `view-session.test.ts`, `view-pool.test.ts`, `runtime.views.test.ts`, `plugin-views.test.tsx`, `ContentViewSurface.test.tsx`, `SecondaryViewPicker.test.tsx` |
-| 14 | Plugin command surface | `plugin-commands` - Command contribution semantics; Command registration activation; Command invocation; Command results and failures; Command runtime limits; Command attribution and isolation; Command teardown | `plugins/commands.ts` (registry, single controller, target resolution, timers, limits, notices), `plugins/frame-session.ts` (`shell/command` delivery, active-phase result routing, init support bit), `plugins/registration.ts` (subset, dedupe, `target-not-registered`), `workbench/commands.ts` (synthetic palette ids), `explorer/ExplorerView.tsx`, `document/DocumentArea.tsx` | `commands.test.ts`, `registration.test.ts`, `host.test.ts`, `commands.test.ts` (palette), `ExplorerView.commands.test.tsx`, `DocumentArea.commands.test.tsx`, `CommandNotices.test.tsx` |
+| 14 | Plugin command surface | `plugin-commands` - Command contribution semantics; Command registration activation; Command invocation; Command results and failures; Command runtime limits; Command attribution and isolation; Command teardown | `plugins/commands.ts` (registry, single controller, target resolution, timers, limits, notices), `plugins/frame-session.ts` (`shell/command` delivery, active-phase result routing, init support bit), `plugins/registration.ts` (subset, dedupe, `target-not-registered`), `workbench/commands.ts` (synthetic palette ids), `explorer/ExplorerView.tsx`, `document/DocumentArea.tsx`, `workbench/ShellToasts.tsx` | `commands.test.ts`, `registration.test.ts`, `host.test.ts`, `commands.test.ts` (palette), `ExplorerView.commands.test.tsx`, `DocumentArea.commands.test.tsx`, `ShellToasts.test.tsx` |
 | 15 | New-file creation | `plugin-file-creation` all requirements; `workspace-access` - Create-only writes; Create-only provider parity; `plugin-protocol` - New-file creation request; New-file capability negotiation; Limits; `editor-shell` - Explorer new-file templates; New-file Save As dialog; `plugin-host` - New-file template registration | `plugins/new-file.ts` (single dialog, create-only write, cancellation, reset), `plugins/frame-session.ts` (shape, permission, focus, size and rate gates, correlated result), `plugins/manifest.ts` (decoded limits, reserved names), `plugins/registration.ts` (declared id, `workspace:write`), `workspace/providers/*` (`createOnly`), `document/NewFileDialog.tsx`, `explorer/ExplorerView.tsx` | `new-file.test.ts`, `handler.test.ts`, `NewFileDialog.test.tsx`, `manifest.test.ts`, `registration.test.ts`, `host.test.ts`, `conformance.ts`, `consent.test.ts`, `ExplorerView.commands.test.tsx`, `new-file.test.ts` (SDK) |
 | 16 | Editor-bound panels | `plugin-views` - Active editor context; Panel contributions; Panel registration and lazy mounting; `plugin-events` - V1 topic catalog; Delivery semantics; Change producers; `plugin-protocol` - View frame initialization; View and intent capability negotiation; Bottom panel capability negotiation; `editor-shell` - Plugin bottom panels; Active editor tracking in the workbench | `plugins/view-pool.ts` (identity filter, bottom location), `plugins/view-session.ts` (activeEditor init), `workspace/runtime.ts` (active editor derivation and targeted publish), `plugins/frame-session.ts` (editorContext bit), `plugins/handler.ts` (instanceId), `workbench/plugin-views.tsx` (active-tab-only bottom placeholder), `plugins/consent.ts` (fingerprint unchanged) | `runtime.editor-context.test.ts`, `view-pool.test.ts`, `view-session.test.ts`, `handler.test.ts`, `events.test.ts`, `plugin-views.test.tsx`, `sdk-conformance.test.ts`, `consent.test.ts`, `manifest.test.ts` |
 | 17 | Marketplace catalog and installation | `plugin-marketplace` all requirements; `editor-shell` - Plugin configuration settings surface; `plugin-manifest` - Canonical configuration rewrite | `marketplace/feed.ts` (strict parser, URL normalization, limits), `marketplace/store.ts` (credentials omitted, no referrer, timeout, byte caps, no persistence), `extensions/ExtensionsView.tsx` (escaped text, user action, disabled states), `plugins/management.ts` (URL lookup, dirty guard, config store only), `plugins/host.ts` (normal manifest and consent path), `scripts/deploy-marketplace.mjs`, `scripts/check-marketplace.mjs` | `feed.test.ts`, `store.test.ts`, `management.test.ts`, `management.integration.test.ts`, `ExtensionsView.test.tsx`, `marketplace.test.ts`, `dist-secrets-guard.test.ts`, `check:marketplace` |
 | 18 | General workspace file operations | `plugin-workspace-files` all requirements; `plugin-protocol` - General file-operation messages; Workspace-files capability negotiation; General file-operation limits; Error reporting; `plugin-manifest` - Workspace-files permission; Workspace-files consent display; `workspace-access` - Workspace error taxonomy; `plugin-events` - Change producers | `plugins/workspace-files.ts` (per-plugin queue, quota reservation, path-safe facade), `plugins/frame-session.ts` (five message shapes, permission, path, reserved, rate and cap checks), `plugins/manifest.ts` (permission and read dependency), `plugins/ConsentDialog.tsx` (broad-write disclosure), `workspace/providers/*` (`not-empty`), `workspace/runtime.ts` (one broker per generation and change routing) | `workspace-files.test.ts`, `handler.test.ts`, `view-session.test.ts`, `runtime.test.ts`, `sdk-conformance.test.ts`, `consent.test.ts`, `manifest.test.ts`, `conformance.ts`, `workspace-files.test.ts` (SDK) |
+| 19 | Shell toast surface | `shell-notifications` all requirements | `workbench/save-toasts.ts` (path-keyed controller, timers, suppression), `workbench/ShellToasts.tsx` (presentation only), `workspace/documents.ts` (save lifecycle events), `workspace/runtime.ts` (workspace-scoped reset) | `save-toasts.test.ts`, `ShellToasts.test.tsx`, `App.save-toasts.test.tsx`, `documents.test.ts`, `documents.plugin.test.ts`, `runtime.save-toasts.test.ts` |
 
 ## Control details
 
@@ -327,8 +328,8 @@ reverting. Findings are recorded in [Findings](#findings).
   `target-not-registered`; `host.test.ts` covers completion gating and teardown;
   `workbench/commands.test.ts` covers synthetic ids and non-shadowing;
   `ExplorerView.commands.test.tsx` and `DocumentArea.commands.test.tsx` cover
-  attribution, args, cap, keyboard Escape and axe; `CommandNotices.test.tsx`
-  covers plain text, dismissal and auto-dismiss.
+  attribution, args, cap, keyboard Escape and axe; `ShellToasts.test.tsx` covers
+  plain text, dismissal, auto-dismiss and coexistence with save feedback.
 - Mutation: remove the `pending.has(key)` single-flight check: the
   "single-flight" expectation in `commands.test.ts` fails. Remove the
   `frameSession.phase !== 'active'` guard in `sendCommand`: the inactive-frame
@@ -497,6 +498,34 @@ reverting. Findings are recorded in [Findings](#findings).
   from `WorkspaceRuntime.deactivate`: the old broker still writes after a
   switch and the runtime test fails. Remove `publishPluginChange`: the plugin
   file-operation event test sees no `workspace/file-changed`.
+
+### 19. Shell toast surface
+
+- Requirements: `shell-notifications` all requirements.
+- Enforcement: `DocumentStore` emits save lifecycle events only from
+  shell-initiated saves and coalesces duplicate saves. `SaveToastController`
+  owns path-keyed entries, the two-second success timer and dismissal
+  suppression; `ShellToasts` is presentation only and renders the save snapshot
+  plus the existing bounded command notice in one `role="status"` stack. No
+  plugin message, frame session or SDK method can create, update, dismiss or
+  style a toast; the only plugin-originated content is the existing command
+  notice. `WorkspaceRuntime.deactivate()` clears the controller after
+  `documents.clear()`, so a saved or pending toast from the old generation cannot
+  carry into the next workspace.
+- Tests: `save-toasts.test.ts` covers progress persistence, success timing,
+  dismissal suppression, cap and reset; `documents.test.ts` and
+  `documents.plugin.test.ts` cover started/succeeded/failed/cancelled and
+  coalescing; `runtime.save-toasts.test.ts` covers switch reset, saved-toast
+  cleanup and late results; `ShellToasts.test.tsx` covers shared rendering,
+  accessible names and axe; `App.save-toasts.test.tsx` covers saving/saved and
+  inline failure.
+- Mutation: remove the `entry.toast.state === 'saving'` guard from
+  `SaveToastController.dismiss`: a dismissed pending save shows a result toast
+  and the controller test fails. Remove `saveToasts.reset()` from
+  `WorkspaceRuntime.deactivate`: a saved toast survives a workspace switch and
+  the runtime test fails. Make `SaveToastController.succeed` create an entry when
+  none exists: a late result from a released workspace creates a toast and the
+  controller or runtime test fails.
 
 ## Findings
 

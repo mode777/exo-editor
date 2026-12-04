@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { DocumentStore, MAX_TEXT_FILE_BYTES } from './documents'
+import { DocumentStore, MAX_TEXT_FILE_BYTES, type SaveEvent } from './documents'
 import { MemoryWorkspaceProvider } from './providers/memory'
 import { Session } from './session'
 import type { FileStat, WorkspaceChange } from './contract'
@@ -16,12 +16,14 @@ async function setup(files: Record<string, string | Uint8Array> = { '/a.txt': 'o
   })
   const dirty: Array<[string, boolean]> = []
   const saved: WorkspaceChange[] = []
+  const saveEvents: SaveEvent[] = []
   const store = new DocumentStore({
     getSession: () => session,
     onDirtyChange: (path, value) => dirty.push([path, value]),
     onSaved: (change) => saved.push(change),
+    onSaveEvent: (event) => saveEvents.push(event),
   })
-  return { provider, handle, session, store, dirty, saved }
+  return { provider, handle, session, store, dirty, saved, saveEvents }
 }
 
 function stat(path: string, version: string, size: number): FileStat {
@@ -108,7 +110,7 @@ describe('document open pipeline', () => {
 
 describe('document editing and saving', () => {
   it('saves exact bytes and updates the version', async () => {
-    const { handle, store, saved } = await setup()
+    const { handle, store, saved, saveEvents } = await setup()
     await store.open('/a.txt')
     const before = store.get('/a.txt')?.version
 
@@ -126,6 +128,10 @@ describe('document editing and saving', () => {
         path: '/a.txt',
         stat: expect.objectContaining({ version: document?.version }),
       },
+    ])
+    expect(saveEvents).toEqual([
+      { kind: 'started', path: '/a.txt' },
+      { kind: 'succeeded', path: '/a.txt' },
     ])
   })
 
@@ -161,8 +167,61 @@ describe('document editing and saving', () => {
     })
   })
 
+  it('emits one started event for a coalesced save', async () => {
+    const { session, store, saveEvents } = await setup()
+    await store.open('/a.txt')
+    let resolveWrite: ((value: FileStat) => void) | undefined
+    session.write = vi.fn(
+      () =>
+        new Promise<FileStat>((resolve) => {
+          resolveWrite = resolve
+        }),
+    ) as typeof session.write
+
+    store.updateText('/a.txt', 'edited')
+    const first = store.save('/a.txt')
+    const second = store.save('/a.txt')
+    expect(saveEvents).toEqual([{ kind: 'started', path: '/a.txt' }])
+
+    resolveWrite?.(stat('/a.txt', 'v2', 6))
+    await expect(first).resolves.toBe(true)
+    await expect(second).resolves.toBe(true)
+    expect(saveEvents).toEqual([
+      { kind: 'started', path: '/a.txt' },
+      { kind: 'succeeded', path: '/a.txt' },
+    ])
+  })
+
+  it('emits cancelled and never succeeds when the document closes mid-save', async () => {
+    const { session, store, saveEvents } = await setup()
+    await store.open('/a.txt')
+    let resolveWrite: ((value: FileStat) => void) | undefined
+    session.write = vi.fn(
+      () =>
+        new Promise<FileStat>((resolve) => {
+          resolveWrite = resolve
+        }),
+    ) as typeof session.write
+
+    store.updateText('/a.txt', 'edited')
+    const saving = store.save('/a.txt')
+    store.close('/a.txt')
+    expect(saveEvents).toEqual([
+      { kind: 'started', path: '/a.txt' },
+      { kind: 'cancelled', path: '/a.txt' },
+    ])
+
+    resolveWrite?.(stat('/a.txt', 'v2', 6))
+    await expect(saving).resolves.toBe(false)
+    expect(store.get('/a.txt')).toBeUndefined()
+    expect(saveEvents).toEqual([
+      { kind: 'started', path: '/a.txt' },
+      { kind: 'cancelled', path: '/a.txt' },
+    ])
+  })
+
   it('surfaces conflict and keeps the disk content', async () => {
-    const { handle, store } = await setup()
+    const { handle, store, saveEvents } = await setup()
     await store.open('/a.txt')
     await handle.write('/a.txt', encoder.encode('outside'))
 
@@ -176,6 +235,10 @@ describe('document editing and saving', () => {
       text: 'mine',
     })
     expect(decoder.decode(await handle.read('/a.txt'))).toBe('outside')
+    expect(saveEvents).toEqual([
+      { kind: 'started', path: '/a.txt' },
+      { kind: 'failed', path: '/a.txt' },
+    ])
   })
 
   it('keeps the document dirty and open when a save fails', async () => {

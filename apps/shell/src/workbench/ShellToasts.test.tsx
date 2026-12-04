@@ -11,7 +11,9 @@ import {
   type CommandTargetSession,
 } from '../plugins/commands'
 import type { Envelope } from '../plugins/protocol'
-import { CommandNotices } from './CommandNotices'
+import { describeAxeViolations, runAxe } from '../test-a11y'
+import { SAVE_TOAST_TIMEOUT_MS, SaveToastController } from './save-toasts'
+import { ShellToasts } from './ShellToasts'
 
 const IDENTITY = 'https://plugins.example.com::com.example.test'
 
@@ -86,23 +88,26 @@ afterEach(async () => {
   vi.useRealTimers()
 })
 
-async function render(controller: PluginCommandController) {
-  const runtime = { commands: controller } as unknown as WorkspaceRuntime
+async function render(
+  controller: PluginCommandController,
+  saveToasts: SaveToastController = new SaveToastController(),
+) {
+  const runtime = { commands: controller, saveToasts } as unknown as WorkspaceRuntime
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
   await act(async () =>
     root?.render(
       <WorkspaceRuntimeProvider runtime={runtime}>
-        <CommandNotices />
+        <ShellToasts />
       </WorkspaceRuntimeProvider>,
     ),
   )
   return container
 }
 
-describe('command notices', () => {
-  it('renders a bounded failure notice and dismisses it manually', async () => {
+describe('shell toasts', () => {
+  it('renders a bounded command failure notice and dismisses it manually', async () => {
     const session = new FakeSession()
     const controller = new PluginCommandController({
       host: new FakeHost(),
@@ -136,5 +141,79 @@ describe('command notices', () => {
     })
     expect(controller.getSnapshot().notices).toEqual([])
     expect(rendered.querySelector('[role="status"]')).toBeNull()
+  })
+
+  it('renders save progress and a command notice in one status stack', async () => {
+    const session = new FakeSession()
+    const controller = new PluginCommandController({
+      host: new FakeHost(),
+      activeEditor: () => session,
+    })
+    await controller.invoke(IDENTITY, 'format', 'palette')
+    session.fail('cmd-1', 'No selection')
+    const saveToasts = new SaveToastController()
+    saveToasts.apply({ kind: 'started', path: '/notes.txt' })
+
+    const rendered = await render(controller, saveToasts)
+    const stack = rendered.querySelector('[role="status"]')
+    expect(stack?.textContent).toContain('Saving /notes.txt')
+    expect(stack?.textContent).toContain('Example Plugin: No selection')
+    expect(rendered.querySelectorAll('[role="status"]')).toHaveLength(1)
+  })
+
+  it('shows saving state with a decorative spinner and a named dismiss control', async () => {
+    const controller = new PluginCommandController({
+      host: new FakeHost(),
+      activeEditor: () => new FakeSession(),
+    })
+    const saveToasts = new SaveToastController()
+    saveToasts.apply({ kind: 'started', path: '/notes/today.txt' })
+
+    const rendered = await render(controller, saveToasts)
+    expect(rendered.textContent).toContain('Saving /notes/today.txt…')
+    expect(rendered.querySelector('.exo-toast-spinner')?.getAttribute('aria-hidden')).toBe('true')
+    const dismiss = rendered.querySelector<HTMLButtonElement>('.exo-toast-dismiss')
+    expect(dismiss?.getAttribute('aria-label')).toBe(
+      'Dismiss save notification for /notes/today.txt',
+    )
+
+    await act(async () => dismiss?.click())
+    expect(rendered.querySelector('[role="status"]')).toBeNull()
+  })
+
+  it('turns a saving toast into saved and auto-dismisses it', async () => {
+    vi.useFakeTimers()
+    const controller = new PluginCommandController({
+      host: new FakeHost(),
+      activeEditor: () => new FakeSession(),
+    })
+    const saveToasts = new SaveToastController()
+    saveToasts.apply({ kind: 'started', path: '/a.txt' })
+    const rendered = await render(controller, saveToasts)
+
+    await act(async () => saveToasts.apply({ kind: 'succeeded', path: '/a.txt' }))
+    expect(rendered.textContent).toContain('Saved /a.txt')
+    expect(rendered.querySelector('.exo-toast-check')).not.toBeNull()
+
+    await act(async () => {
+      vi.advanceTimersByTime(SAVE_TOAST_TIMEOUT_MS)
+    })
+    expect(rendered.querySelector('[role="status"]')).toBeNull()
+  })
+
+  it('passes an axe scan with save and command notices together', async () => {
+    const session = new FakeSession()
+    const controller = new PluginCommandController({
+      host: new FakeHost(),
+      activeEditor: () => session,
+    })
+    await controller.invoke(IDENTITY, 'format', 'palette')
+    session.fail('cmd-1', 'No selection')
+    const saveToasts = new SaveToastController()
+    saveToasts.apply({ kind: 'started', path: '/notes.txt' })
+
+    const rendered = await render(controller, saveToasts)
+    const results = await runAxe(rendered)
+    expect(describeAxeViolations(results)).toEqual([])
   })
 })

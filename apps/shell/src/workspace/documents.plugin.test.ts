@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import { DocumentStore, type DocumentEditorHost, type PluginCallbacks } from './documents'
+import {
+  DocumentStore,
+  type DocumentEditorHost,
+  type PluginCallbacks,
+  type SaveEvent,
+} from './documents'
 import { MemoryWorkspaceProvider } from './providers/memory'
 import { Session } from './session'
 import type { FileStat, WorkspaceChange } from './contract'
@@ -110,6 +115,7 @@ async function setup(files: Record<string, string> = { '/a.txt': 'one' }) {
   }
   const dirty: Array<[string, boolean]> = []
   const saved: WorkspaceChange[] = []
+  const saveEvents: SaveEvent[] = []
   const store = new DocumentStore({
     getSession: () => session,
     onDirtyChange: (path, value) => dirty.push([path, value]),
@@ -117,9 +123,10 @@ async function setup(files: Record<string, string> = { '/a.txt': 'one' }) {
       editors.order.push('file-changed')
       saved.push(change)
     },
+    onSaveEvent: (event) => saveEvents.push(event),
     editors,
   })
-  return { provider, handle, session, store, editors, dirty, saved }
+  return { provider, handle, session, store, editors, dirty, saved, saveEvents }
 }
 
 async function activate(editors: FakeEditors) {
@@ -193,7 +200,7 @@ describe('plugin-backed documents', () => {
   })
 
   it('coalesces a plugin save intent with an in-flight save', async () => {
-    const { store, editors } = await setup()
+    const { store, editors, saveEvents } = await setup()
     const document = await store.open('/a.txt')
     await activate(editors)
     editors.callbacks?.onDirty(true)
@@ -206,6 +213,7 @@ describe('plugin-backed documents', () => {
     store.saveFromPlugin('/a.txt')
     store.saveFromPlugin('/a.txt')
     expect(editors.saveCalls).toBe(1)
+    expect(saveEvents).toEqual([{ kind: 'started', path: '/a.txt' }])
     resolveSave({
       ok: true,
       requestId: 'save-1',
@@ -213,6 +221,10 @@ describe('plugin-backed documents', () => {
       baseVersion: document?.version ?? '',
     })
     await vi.waitFor(() => expect(editors.completed.at(-1)).toMatchObject({ result: { ok: true } }))
+    expect(saveEvents).toEqual([
+      { kind: 'started', path: '/a.txt' },
+      { kind: 'succeeded', path: '/a.txt' },
+    ])
   })
 
   it('keeps the text surface when no editor matches', async () => {
@@ -245,7 +257,7 @@ describe('plugin-backed documents', () => {
   })
 
   it('saves through the handler and completes the round trip', async () => {
-    const { store, editors, session } = await setup()
+    const { store, editors, session, saveEvents } = await setup()
     await store.open('/a.txt')
     await activate(editors)
     editors.callbacks?.onDirty(true)
@@ -257,6 +269,10 @@ describe('plugin-backed documents', () => {
     const written = new TextDecoder().decode(await session.read('/a.txt'))
     expect(written).toBe('edited')
     expect(store.get('/a.txt')).toMatchObject({ dirty: false, pluginError: undefined })
+    expect(saveEvents).toEqual([
+      { kind: 'started', path: '/a.txt' },
+      { kind: 'succeeded', path: '/a.txt' },
+    ])
   })
 
   it('reports a successful save before the file-change notification', async () => {
@@ -280,7 +296,7 @@ describe('plugin-backed documents', () => {
   })
 
   it('keeps the tab dirty and reports conflict', async () => {
-    const { store, editors, session } = await setup()
+    const { store, editors, session, saveEvents } = await setup()
     await store.open('/a.txt')
     await activate(editors)
     editors.callbacks?.onDirty(true)
@@ -298,10 +314,14 @@ describe('plugin-backed documents', () => {
       result: { ok: false, code: 'conflict' },
     })
     expect(new TextDecoder().decode(await session.read('/a.txt'))).toBe('newer')
+    expect(saveEvents).toEqual([
+      { kind: 'started', path: '/a.txt' },
+      { kind: 'failed', path: '/a.txt' },
+    ])
   })
 
   it('keeps the tab dirty when the save times out', async () => {
-    const { store, editors } = await setup()
+    const { store, editors, saveEvents } = await setup()
     await store.open('/a.txt')
     await activate(editors)
     editors.callbacks?.onDirty(true)
@@ -311,6 +331,10 @@ describe('plugin-backed documents', () => {
       dirty: true,
       pluginError: { code: 'timeout' },
     })
+    expect(saveEvents).toEqual([
+      { kind: 'started', path: '/a.txt' },
+      { kind: 'failed', path: '/a.txt' },
+    ])
   })
 
   it('does not offer a save for a read-only editor', async () => {

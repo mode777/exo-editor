@@ -6,6 +6,7 @@ import type { PluginHostSnapshot } from '../plugins/host'
 import type { ViewHandle } from '../plugins/view-pool'
 import type { PluginSettingsSnapshot } from '../plugins/settings'
 import type { CommandControllerSnapshot } from '../plugins/commands'
+import type { SaveToastSnapshot } from '../workbench/save-toasts'
 import type { FilePickerView } from '../plugins/file-picker'
 import type { NewFileView } from '../plugins/new-file'
 import type { PluginManagementSnapshot } from '../plugins/management'
@@ -85,6 +86,15 @@ export function useCommandNotices(): CommandControllerSnapshot {
     runtime.commands.subscribe,
     runtime.commands.getSnapshot,
     runtime.commands.getSnapshot,
+  )
+}
+
+export function useSaveToasts(): SaveToastSnapshot {
+  const runtime = useWorkspaceRuntime()
+  return useSyncExternalStore(
+    runtime.saveToasts.subscribe,
+    runtime.saveToasts.getSnapshot,
+    runtime.saveToasts.getSnapshot,
   )
 }
 

@@ -1,7 +1,7 @@
 {
-  "comment": "Gzip byte budgets for everything under dist/, including copied vendor assets such as codicons. Measured by scripts/check-bundle-budget.mjs. 0.14.0 raises the JS limit for the plugin workspace file-operation broker, frame message routing, permission/consent text and SDK types: measured 188,269 js / 14,456 css, with headroom for small copy or token changes.",
+  "comment": "Gzip byte budgets for everything under dist/, including copied vendor assets such as codicons. Measured by scripts/check-bundle-budget.mjs. 0.14.0 raised the JS limit for the plugin workspace file-operation broker, frame message routing, permission/consent text and SDK types. 0.15.0 raises the CSS limit for the shared save/command toast stack: measured 189,232 js / 14,595 css, with headroom for small copy or token changes.",
   "limits": {
     "js": 190000,
-    "css": 14600
+    "css": 14900
   }
 }

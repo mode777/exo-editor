@@ -150,6 +150,27 @@ describe('Exo-owned surface accessibility', () => {
     await expectNoViolations(container.querySelector('.exo-document'))
   })
 
+  it('save toast stack has no WCAG A/AA violations', async () => {
+    const { container, runtime } = await mountWorkspace({ '/a.txt': 'one' })
+    await vi.waitFor(() =>
+      expect(container.querySelector('.exo-tree-row')?.textContent).toContain('a.txt'),
+    )
+    doubleClick(
+      Array.from(container.querySelectorAll<HTMLElement>('.exo-tree-row')).find((element) =>
+        element.textContent?.includes('a.txt'),
+      ) ?? null,
+    )
+    await vi.waitFor(() => expect(container.querySelector('textarea')).not.toBeNull())
+
+    await act(async () => runtime.saveToasts.apply({ kind: 'started', path: '/a.txt' }))
+    const stack = container.querySelector('.exo-toasts')
+    expect(stack?.textContent).toContain('Saving /a.txt')
+    expect(
+      stack?.querySelector('[aria-label="Dismiss save notification for /a.txt"]'),
+    ).not.toBeNull()
+    await expectNoViolations(stack)
+  })
+
   it('explorer exposes tree semantics with one tab stop', async () => {
     const { container } = await mountWorkspace({ '/a.txt': 'one', '/dir/b.txt': 'two' })
     await vi.waitFor(() =>

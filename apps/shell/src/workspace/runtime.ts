@@ -37,6 +37,7 @@ import { PluginCommandController, type CommandTargetSession } from '../plugins/c
 import { WorkspaceFileBroker } from '../plugins/workspace-files'
 import { PluginManagement } from '../plugins/management'
 import { MarketplaceStore } from '../marketplace/store'
+import { SaveToastController } from '../workbench/save-toasts'
 import { EventBus, FileChangeCoalescer, SelfWriteEcho, type ThemeName } from '../plugins/events'
 import { FolderWorkspaceProvider } from './providers/folder/provider'
 import { IndexedDbHandleStore, type HandleStore } from './providers/folder/handle-store'
@@ -163,6 +164,7 @@ export class WorkspaceRuntime {
   readonly pluginSettings: PluginSettingsStore
   readonly commands: PluginCommandController
   readonly pluginManagement: PluginManagement
+  readonly saveToasts: SaveToastController
   /** Catalog and feed state belong to the deployment, not one workspace. */
   readonly marketplace: MarketplaceStore
 
@@ -286,10 +288,12 @@ export class WorkspaceRuntime {
       },
     })
     this.echoes = new SelfWriteEcho(() => this.now())
+    this.saveToasts = new SaveToastController({ now: options.now })
     this.documents = new DocumentStore({
       getSession: () => this.session,
       onDirtyChange: (path, dirty) => setTabDirty(path, dirty),
       onSaved: (change) => this.publishShellChange(change),
+      onSaveEvent: (event) => this.saveToasts.apply(event),
       editors: this.handlers,
     })
     this.documentSubscription = this.documents.subscribeAny(() => this.syncActiveEditor())
@@ -1026,6 +1030,7 @@ export class WorkspaceRuntime {
     await this.deactivate('close')
     this.documentSubscription()
     this.documents.clear()
+    this.saveToasts.reset()
     this.listeners.clear()
     this.startPromise = null
   }
@@ -1252,6 +1257,7 @@ export class WorkspaceRuntime {
     // Cancel in-flight saves and drop document state before the old session is
     // released, so no write can reach the previous workspace.
     this.documents.clear()
+    this.saveToasts.reset()
     this.activeContent = null
     clearWorkspaceTabs()
     await previousSession?.dispose()
