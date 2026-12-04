@@ -85,6 +85,11 @@ permission and general plugin file operations (`mkdir`, `writeFile`,
 `deleteFile`, `deleteDirectory`, `stat`, `exists`) with an 8 MiB per-file cap, a
 64 MiB per-plugin workspace budget, conflict detection, `not-empty`, change
 events and SDK `1.12.0`; shell `0.14.0`, protocol `1` and manifest schema `1`.
+The post-layer-10 change `save-toasts` adds a shared shell toast stack with
+immediate `Saving <path>` progress, a two-second `Saved <path>` confirmation,
+dismissal that does not cancel the write, inline-only save failures and
+workspace-scoped cleanup; plugin command failures share the stack. Shell
+`0.15.0`, SDK `1.12.0`, protocol `1` and manifest schema `1`.
 The authoritative feed is
 `https://mode777.github.io/exo-editor/marketplace.json`. The parallel Stratofold provider track
 (P1-P3) is archived and verified; it does not gate the numbered layers. The

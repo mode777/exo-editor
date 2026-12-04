@@ -1064,6 +1064,33 @@ The browser console and page-error list were empty. The deployed evidence is
 recorded in the change design; the change is ready to archive as
 `2026-12-03-plugin-workspace-files` with its deltas synced into the main specs.
 
+**Follow-up (2026-12-04):** the post-layer-10 change `save-toasts` adds a shared
+shell toast stack for save progress, save success and the existing plugin
+command failure notices. Every save started by the Save action, the close
+prompt, plugin management or `plugin/request-save` shows `Saving <path>`
+immediately and keeps it visible while the write is pending; success changes the
+same toast to `Saved <path>` for about two seconds. Dismissing a pending toast
+does not cancel the write and suppresses that save's result toast. Failures stay
+inline in the document, and workspace switch/disconnect/disposal clears every
+save toast and timer. Shell `0.15.0`; protocol `1`, manifest schema `1`,
+marketplace feed schema `1` and SDK `1.12.0` are unchanged. Verified against
+deployed commit `4739a72` (CI run `47367224231`, asset `index-D6iZzusb.js`) on
+2026-12-04 with `chrome-headless-shell` 131 and an OPFS workspace through a
+`showDirectoryPicker` stub: a small text save showed `Saved` and auto-dismissed;
+focus stayed in the textarea; the accessibility tree exposed a `status` region
+named `Notifications` with the save text; Enter on the focused dismiss control
+removed the toast; an 8 MiB save kept `Saving` visible across a tab switch, then
+showed `Saved`; loading the toast stack at 640x400 produced no horizontal
+overflow; with reduced motion the spinner's `animation-name` was `none`;
+dismissing a pending 8 MiB save left the write intact and produced no result
+toast; a forced conflict removed the toast and left the inline conflict banner;
+switching workspaces during a pending save cleared the old toast; and the
+fixture's failing command appeared as a plugin command notice in the same stack.
+The browser console and page-error list were empty. The measured shell bundle is
+189,232 JS / 14,595 CSS gzip bytes; the CSS ceiling moved from 14,600 to 14,900
+to keep headroom. The change is ready to archive as `2026-12-04-save-toasts`
+with its deltas synced into the main specs.
+
 ---
 
 ## Deferred beyond v1
