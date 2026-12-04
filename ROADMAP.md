@@ -1084,9 +1084,11 @@ showed `Saved`; loading the toast stack at 640x400 produced no horizontal
 overflow; with reduced motion the spinner's `animation-name` was `none`;
 dismissing a pending 8 MiB save left the write intact and produced no result
 toast; a forced conflict removed the toast and left the inline conflict banner;
-switching workspaces during a pending save cleared the old toast; and the
-fixture's failing command appeared as a plugin command notice in the same stack.
-The browser console and page-error list were empty. The measured shell bundle is
+a close-prompt save showed `Saved` before the tab closed; switching workspaces
+during a pending save cleared the old toast; the fixture's plugin editor save
+showed `Saved /failure.txt`; and its failing command then appeared as a plugin
+command notice in the same stack while the save toast was still visible. The
+browser console and page-error list were empty. The measured shell bundle is
 189,232 JS / 14,595 CSS gzip bytes; the CSS ceiling moved from 14,600 to 14,900
 to keep headroom. The change is ready to archive as `2026-12-04-save-toasts`
 with its deltas synced into the main specs.
