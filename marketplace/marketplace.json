@@ -34,6 +34,22 @@
       "license": "MIT",
       "keywords": ["template", "starter", "example"],
       "category": "Examples"
+    },
+    {
+      "name": "Poly Haven Materials",
+      "manifest": "https://mode777.github.io/exo-polyhaven/exo-manifest.json",
+      "description": "Browse Poly Haven's free CC0 material textures in the Exo side bar and save selected maps with their API metadata into a new workspace folder.",
+      "version": "0.1.0",
+      "publisher": {
+        "name": "Alex Klingenbeck",
+        "url": "https://github.com/mode777"
+      },
+      "homepage": "https://github.com/mode777/exo-polyhaven",
+      "repository": "https://github.com/mode777/exo-polyhaven",
+      "license": "MIT",
+      "icon": "https://mode777.github.io/exo-polyhaven/icon.svg",
+      "keywords": ["poly haven", "materials", "textures", "pbr", "cc0"],
+      "category": "Assets"
     }
   ]
 }
