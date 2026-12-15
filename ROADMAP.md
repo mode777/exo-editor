@@ -1101,8 +1101,11 @@ existing 10 MiB shell limit, maps extensions to MIME types, renders through one
 `<img>`, revokes object URLs on teardown and workspace reset, and keeps SVG
 inert as an image source. Shell `0.16.0`; protocol `1`, manifest schema `1`,
 marketplace feed schema `1` and SDK `1.12.0` are unchanged. Local unit,
-integration, accessibility, build and bundle checks pass; deployed verification
-is pending a push of `main`.
+integration, accessibility, build and bundle checks pass. Pushed to `main` as
+commit `fe92bef`; CI run `49640784388` passed and Pages deployed
+`assets/index-De1S15po.js` (shell `0.16.0`), which the deployed document serves.
+A browser-level acceptance inspection of the image preview on the deployed URL
+remains open.
 
 ---
 

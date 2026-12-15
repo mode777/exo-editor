@@ -15,4 +15,5 @@
 - [x] 3.1 Bump the shell to `0.16.0` in `apps/shell/package.json`, `apps/shell/src/version.ts`, `package-lock.json`, `CHANGELOG.md` and `docs/releases.md`; keep protocol `1`, manifest schema `1`, marketplace feed `1` and SDK `1.12.0` unchanged. Verify with `version.test.ts` and `changelog.test.ts`.
 - [x] 3.2 Update accessibility, security-review and performance notes and record the measured bundle budget if needed.
 - [x] 3.3 Run the local CI gate from `AGENTS.md`, including `openspec validate --all`.
-- [ ] 3.4 Push to `main`, confirm CI verify and deploy, and verify the image preview on the deployed URL. (Pending deployed verification.)
+- [x] 3.4 Push to `main` and confirm CI verify and Pages deploy (CI run `49640784388`); the deployed document serves the `0.16.0` shell asset `assets/index-De1S15po.js` and CSS `assets/index-qjYqmcTT.css`.
+- [ ] 3.5 Inspect the image preview in a browser against the deployed URL and record the result; leave this open until that browser-level acceptance check runs.
