@@ -46,6 +46,12 @@ function manifest(path: string): {
 
 const code = manifest('apps/code-plugin/public/exo-manifest.json')
 const template = manifest('packages/plugin-template/public/exo-manifest.json')
+const polyHavenManifest = 'https://mode777.github.io/exo-polyhaven/exo-manifest.json'
+const polyHaven = {
+  name: 'Poly Haven Materials',
+  version: '0.1.0',
+  publisher: { name: 'Alex Klingenbeck' },
+}
 
 describe('official marketplace assets', () => {
   it('validates both documents through the shell parser', () => {
@@ -70,11 +76,12 @@ describe('official marketplace assets', () => {
     expect(feed.owner.name).toBe('Exo Editor')
   })
 
-  it('lists each deployed reference plugin exactly once', () => {
+  it('lists each published plugin exactly once', () => {
     const urls = feed.plugins.map((plugin) => plugin.manifest)
     expect(urls).toEqual([
       'https://mode777.github.io/exo-editor/code-plugin/exo-manifest.json',
       'https://mode777.github.io/exo-editor/plugin-template/exo-manifest.json',
+      polyHavenManifest,
     ])
     expect(new Set(urls).size).toBe(urls.length)
   })
@@ -82,6 +89,7 @@ describe('official marketplace assets', () => {
   it.each([
     ['https://mode777.github.io/exo-editor/code-plugin/exo-manifest.json', code],
     ['https://mode777.github.io/exo-editor/plugin-template/exo-manifest.json', template],
+    [polyHavenManifest, polyHaven],
   ])('keeps %s in sync with its manifest', (url, source) => {
     const entry = feed.plugins.find((plugin) => plugin.manifest === url)
     expect(entry).toBeDefined()
