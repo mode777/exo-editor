@@ -8,11 +8,18 @@ import {
   type WorkspaceSession,
 } from './contract'
 import { basename, pathIsUnder } from './paths'
+import {
+  MAX_IMAGE_FILE_BYTES,
+  createImagePreviewUrl,
+  imageMimeTypeForPath,
+  revokeImagePreviewUrl,
+} from './image-preview'
 import { hasWorkspaceWrite } from '../plugins/manifest'
 import type { ShellErrorCode } from '../plugins/protocol'
 import type { EditorCandidate } from '../plugins/registry'
 import type { HandlerSaveCompletion, HandlerSaveRequest } from '../plugins/handler'
 
+export { MAX_IMAGE_FILE_BYTES } from './image-preview'
 export const MAX_TEXT_FILE_BYTES = 10 * 1024 * 1024
 export const BINARY_SNIFF_BYTES = 8 * 1024
 
@@ -20,7 +27,7 @@ const encoder = new TextEncoder()
 
 export type NoEditorReason = 'binary' | 'too-large' | 'undecodable'
 export type DocumentStatus = 'loading' | 'ready' | 'error' | 'no-editor' | 'plugin'
-export type DocumentSurface = 'text' | 'plugin'
+export type DocumentSurface = 'text' | 'plugin' | 'image'
 export type PluginPhase = 'mounting' | 'active' | 'failed'
 export type ExternalChange = 'changed' | 'deleted'
 
@@ -86,6 +93,10 @@ export interface DocumentState {
   external: ExternalChange | null
   noEditorReason?: NoEditorReason
   error?: WorkspaceErrorCode
+  /** MIME type for the shell image preview surface. */
+  mimeType?: string
+  /** Object URL (or test fallback data URL) for the shell image preview surface. */
+  imageUrl?: string
   editor?: DocumentEditor
   pluginPhase?: PluginPhase
   pluginNotice?: string
@@ -200,6 +211,7 @@ export class DocumentStore {
     }
 
     const generation = this.generation
+    if (existing) this.releaseImage(path)
     this.setDocument(path, {
       path,
       title: titleFor(path),
@@ -224,6 +236,7 @@ export class DocumentStore {
   }
 
   async retry(path: WorkspacePath): Promise<DocumentState | undefined> {
+    this.releaseImage(path)
     this.documents.delete(path)
     this.emit(path)
     return this.open(path)
@@ -231,7 +244,14 @@ export class DocumentStore {
 
   updateText(path: WorkspacePath, text: string): void {
     const document = this.documents.get(path)
-    if (!document || document.status !== 'ready' || document.readOnly) return
+    if (
+      !document ||
+      document.surface !== 'text' ||
+      document.status !== 'ready' ||
+      document.readOnly
+    ) {
+      return
+    }
     const dirty = text !== document.savedText
     const changed = document.text !== text || document.dirty !== dirty
     this.documents.set(path, { ...document, text, dirty })
@@ -265,7 +285,7 @@ export class DocumentStore {
     const document = this.documents.get(path)
     if (!document) return false
     if (document.surface === 'plugin') return this.savePlugin(path, document)
-    if (document.status !== 'ready' || document.readOnly) {
+    if (document.surface !== 'text' || document.status !== 'ready' || document.readOnly) {
       return false
     }
     if (document.external === 'deleted') return false
@@ -432,6 +452,7 @@ export class DocumentStore {
     if (document?.surface === 'plugin') {
       this.options.editors?.close(path)
     }
+    this.releaseImage(path)
     this.documents.delete(path)
     this.emit(path)
     return this.open(path)
@@ -473,6 +494,7 @@ export class DocumentStore {
     this.abortSave(path)
     const document = this.documents.get(path)
     if (document?.surface === 'plugin') this.options.editors?.close(path)
+    this.releaseImage(path)
     if (!this.documents.delete(path)) return
     this.emit(path)
     this.syncOpenDocuments()
@@ -487,6 +509,7 @@ export class DocumentStore {
       if (this.documents.get(candidate)?.surface === 'plugin') {
         this.options.editors?.close(candidate)
       }
+      this.releaseImage(candidate)
       this.documents.delete(candidate)
       this.emit(candidate)
       this.options.onDirtyChange?.(candidate, false)
@@ -522,6 +545,7 @@ export class DocumentStore {
     this.pendingOpens.clear()
     for (const document of this.documents.values()) {
       if (document.surface === 'plugin') this.options.editors?.close(document.path)
+      revokeImagePreviewUrl(document.imageUrl)
     }
     const paths = [...this.documents.keys()]
     this.documents.clear()
@@ -604,20 +628,47 @@ export class DocumentStore {
             this.options.onDirtyChange?.(path, false)
             return this.documents.get(path)
           }
+          const fallback = imageMimeTypeForPath(path) ? 'image preview' : 'text editor'
           this.openNotices.set(
             path,
             result.reason === 'cap'
-              ? 'This plugin already has 20 open editors. Using the text editor.'
-              : 'The plugin editor could not start. Using the text editor.',
+              ? `This plugin already has 20 open editors. Using the ${fallback}.`
+              : `The plugin editor could not start. Using the ${fallback}.`,
           )
         }
       }
-      if (stat.size > MAX_TEXT_FILE_BYTES) {
+      const imageMimeType = imageMimeTypeForPath(path)
+      const maxBytes = imageMimeType ? MAX_IMAGE_FILE_BYTES : MAX_TEXT_FILE_BYTES
+      if (stat.size > maxBytes) {
         this.setNoEditor(path, stat, 'too-large')
         return this.documents.get(path)
       }
-      const bytes = await session.read(path, { maxBytes: MAX_TEXT_FILE_BYTES })
+      const bytes = await session.read(path, { maxBytes })
       if (generation !== this.generation) return undefined
+      if (imageMimeType) {
+        const next: DocumentState = {
+          path,
+          title: titleFor(path),
+          status: 'ready',
+          surface: 'image',
+          pluginNotice: this.openNotices.get(path),
+          text: '',
+          savedText: '',
+          version: stat.version,
+          size: stat.size,
+          dirty: false,
+          readOnly: true,
+          external: null,
+          mimeType: imageMimeType,
+          imageUrl: createImagePreviewUrl(bytes, imageMimeType),
+          loadId: ++this.loadSequence,
+        }
+        this.documents.set(path, next)
+        this.syncOpenDocuments()
+        this.emit(path)
+        this.options.onDirtyChange?.(path, false)
+        return next
+      }
       if (isBinary(bytes)) {
         this.setNoEditor(path, stat, 'binary')
         return this.documents.get(path)
@@ -727,7 +778,8 @@ export class DocumentStore {
     const document = this.documents.get(path)
     if (!document || document.surface !== 'plugin') return
     if (failure.phase === 'ready') {
-      this.openNotices.set(path, 'The plugin editor did not start. Using the text editor.')
+      const fallback = imageMimeTypeForPath(path) ? 'image preview' : 'text editor'
+      this.openNotices.set(path, `The plugin editor did not start. Using the ${fallback}.`)
       void this.openInText(path)
       return
     }
@@ -761,22 +813,24 @@ export class DocumentStore {
     this.preferredEditors.set(path, candidate)
     this.textOnly.delete(path)
     const document = this.documents.get(path)
-    if (document?.surface === 'plugin') {
+    if (document) {
       this.abortSave(path)
-      this.options.editors?.close(path)
+      if (document.surface === 'plugin') this.options.editors?.close(path)
+      this.releaseImage(path)
       this.documents.delete(path)
       this.emit(path)
     }
     return this.open(path)
   }
 
-  /** Open the shell text surface for a path, ignoring plugin candidates. */
+  /** Open the shell default surface for a path, ignoring plugin candidates. */
   async openInText(path: WorkspacePath): Promise<DocumentState | undefined> {
     this.textOnly.add(path)
     const document = this.documents.get(path)
-    if (document?.surface === 'plugin') {
+    if (document) {
       this.abortSave(path)
-      this.options.editors?.close(path)
+      if (document.surface === 'plugin') this.options.editors?.close(path)
+      this.releaseImage(path)
       this.documents.delete(path)
       this.emit(path)
     }
@@ -810,6 +864,10 @@ export class DocumentStore {
           document.surface === 'plugin' && document.dirty && document.editor?.identity === identity,
       )
       .map((document) => document.path)
+  }
+
+  private releaseImage(path: WorkspacePath): void {
+    revokeImagePreviewUrl(this.documents.get(path)?.imageUrl)
   }
 
   private setDocument(path: WorkspacePath, document: DocumentState): void {

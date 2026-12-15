@@ -3,6 +3,37 @@
 All notable changes to Exo Editor are recorded here. The version axes and the
 release process are in [`docs/releases.md`](./docs/releases.md).
 
+## [0.16.0] - 2026-12-15
+
+Additive post-release update: default read-only image preview in the shell.
+
+### Added
+
+- A shell-owned image preview surface for files with no matching plugin editor,
+  covering extension-matched `png`, `jpg`, `jpeg`, `jfif`, `gif`, `webp`,
+  `avif`, `bmp`, `ico` and `svg` files, case-insensitively.
+- Image previews read exact bytes through the workspace session with the
+  existing 10 MiB shell read limit, render through an accessible `<img>` with
+  extension-derived MIME type, stay clean and read-only with no save path, and
+  show an explicit decode-failure state for invalid image bytes. SVG loads only
+  as an image source, never as HTML or a frame.
+- Object URLs are revoked on close, reload, delete, editor switch and workspace
+  reset; plugin editors still take precedence without the shell reading the file
+  first.
+
+### Compatibility
+
+- Shell: `0.16.0`
+- Protocol: `1`
+- Manifest schema: `1`
+- Marketplace feed schema: `1`
+- SDK: `1.12.0`
+
+### Breaking
+
+- None. No plugin-facing message, manifest field, provider method, permission or
+  SDK change.
+
 ## [0.15.0] - 2026-12-04
 
 Additive post-release update: save progress and success toasts.

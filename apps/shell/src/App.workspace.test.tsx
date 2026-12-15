@@ -699,6 +699,33 @@ describe('workspace shell integration', () => {
     }
   })
 
+  it('previews an image file in the read-only shell image surface', async () => {
+    const workspace = await mountWorkspace({
+      '/photo.png': new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 1]),
+    })
+    try {
+      await vi.waitFor(() => expect(row(workspace.container, 'photo.png')).not.toBeNull())
+      doubleClick(row(workspace.container, 'photo.png'))
+      await vi.waitFor(() =>
+        expect(workspace.container.querySelector('img.exo-document-image')).not.toBeNull(),
+      )
+      const image = workspace.container.querySelector<HTMLImageElement>('img.exo-document-image')
+      expect(image?.alt).toBe('Preview of photo.png')
+      expect(image?.getAttribute('src')).toMatch(/^(blob:|data:image\/png;base64,)/)
+      expect(workspace.container.querySelector('textarea')).toBeNull()
+      expect(workspace.container.textContent).not.toContain('No editor for this file')
+      expect(workspace.runtime.documents.get('/photo.png')).toMatchObject({
+        status: 'ready',
+        surface: 'image',
+        mimeType: 'image/png',
+        readOnly: true,
+      })
+      expect(await workspace.runtime.documents.save('/photo.png')).toBe(false)
+    } finally {
+      await unmount(workspace)
+    }
+  })
+
   it('shows the read-only banner and disables mutation', async () => {
     const workspace = await mountWorkspace({ '/a.txt': 'one' }, { writable: false })
     try {

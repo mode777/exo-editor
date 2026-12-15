@@ -66,8 +66,15 @@ plus the shell text surface. The recorded acceptance path is
 - The visible plugin page follows the shell theme: toggling dark/light updates
   the background, text, inputs, focus ring, selection and scrollbars without
   reopening the file, and the editor library's own theme maps `high-contrast`.
+- Opening a `*.png`, `*.jpg`, `*.jpeg`, `*.jfif`, `*.gif`, `*.webp`, `*.avif`,
+  `*.bmp`, `*.ico` or `*.svg` file with no matching plugin editor shows a
+  read-only image preview (`<img>` named for the file) and no textarea or save
+  path. A matching plugin editor still takes precedence without a shell read;
+  an oversized image shows the too-large no-editor state; invalid image bytes
+  show an explicit decode-failure message; SVG stays inert as an image source.
 - Closing the tab disposes the frame; a late save does not recreate the file.
-- Disabling the plugin falls back to the shell text surface.
+- Disabling the plugin falls back to the shell default surface (text editor or
+  image preview); for a text file the shell text surface is unchanged.
 - A same-origin plugin has no storage and a cross-origin plugin keeps its own.
 
 ## Panels and editor-bound context

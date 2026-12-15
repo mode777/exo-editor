@@ -682,6 +682,25 @@
   outline-offset: -1px;
 }
 
+.exo-document-preview {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 16px;
+  background: var(--vscode-editor-background);
+}
+
+.exo-document-image {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
 .exo-status-warning {
   color: var(--vscode-statusBarItem-warningForeground, inherit);
 }

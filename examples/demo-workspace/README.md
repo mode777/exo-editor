@@ -16,12 +16,14 @@ plugins and gives you one file for each editor path.
    and saving appends a `[template save N]` marker.
 4. `plain.txt` opens in the shell's own text surface: this file has no plugin
    editor.
-5. `draft.md` is for the unsaved-changes check: edit it, then close the tab. The
+5. `sample.png` opens in the shell's read-only image preview: it has no plugin
+   editor, no textarea, no dirty state and no save path.
+6. `draft.md` is for the unsaved-changes check: edit it, then close the tab. The
    shell offers Save, Discard and Cancel.
-6. Toggling the shell theme changes the Monaco theme without reopening the file.
-7. Disabling a plugin in settings makes its files fall back to the shell text
+7. Toggling the shell theme changes the Monaco theme without reopening the file.
+8. Disabling a plugin in settings makes its files fall back to the shell default
    surface and removes the frame.
-8. Switching to another workspace and back leaves no tab, frame, handler or log
+9. Switching to another workspace and back leaves no tab, frame, handler or log
    entry from the previous visit.
 
 The recorded path with screenshots is in

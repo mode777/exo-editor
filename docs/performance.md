@@ -237,3 +237,11 @@ allowance keeps roughly 1,923 bytes of headroom; no dependency, font or vendored
 asset is added. The bottom panel mounts only when its tab is active, and the
 active-editor event is user-driven, so the change adds no eager frame or polling
 loop.
+
+The `image-preview` change adds the extension-to-MIME helper, Blob/data-URL
+preview creation and cleanup, and the image document surface and styles. The
+measured shell build is 189,845 JS and 14,642 CSS gzip bytes before the plugin
+copies, an increase of 613 JS and 47 CSS bytes over the `save-toasts` build,
+still within the unchanged 190,000/14,900 ceilings. No dependency, font or
+vendored asset is added, and a preview decodes only the one image the user opens
+up to the existing 10 MiB read limit.

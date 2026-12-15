@@ -9,7 +9,7 @@ recorded in [Deployed verification](#deployed-verification) after task 8.4.
 Exo owns these surfaces and checks them:
 
 - explorer (workspace header and its actions, tree, banners, context menu, inline rename)
-- document area (text editor, plugin frame surface, content-view chrome and placeholder, banners, actions)
+- document area (text editor, image preview, plugin frame surface, content-view chrome and placeholder, banners, actions)
 - shell toast stack (save progress/success and plugin command notices)
 - plugin panels (side-bar header action, bottom tab strip and shell-owned placeholder)
 - secondary-view picker
@@ -169,6 +169,12 @@ Run against the deployed URL with the demo workspace from
     `Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z` and `Ctrl/Cmd+Y`; confirm the shell text
     editor still uses its native undo and the palette lists Undo and Redo only
     for a writable plugin document.
+14. Open `sample.png` from the demo workspace. The document area shows the image
+    in the read-only preview surface with an accessible name naming the file and
+    no textarea, dirty state or save action. Confirm focus remains on the tab or
+    explorer and no plugin frame appears. Reload the tab after changing the file
+    and confirm the preview updates; switch workspaces and confirm no preview
+    from the old document remains.
 
 ## Known limitations
 

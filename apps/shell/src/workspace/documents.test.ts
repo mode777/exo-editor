@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import { DocumentStore, MAX_TEXT_FILE_BYTES, type SaveEvent } from './documents'
+import {
+  DocumentStore,
+  MAX_IMAGE_FILE_BYTES,
+  MAX_TEXT_FILE_BYTES,
+  type SaveEvent,
+} from './documents'
 import { MemoryWorkspaceProvider } from './providers/memory'
 import { Session } from './session'
 import type { FileStat, WorkspaceChange } from './contract'
@@ -52,6 +57,80 @@ describe('document open pipeline', () => {
       noEditorReason: 'binary',
       readOnly: true,
     })
+  })
+
+  it.each([
+    ['/photo.png', 'image/png'],
+    ['/photo.JPG', 'image/jpeg'],
+    ['/anim.gif', 'image/gif'],
+    ['/modern.webp', 'image/webp'],
+    ['/vector.svg', 'image/svg+xml'],
+  ])('opens %s in the read-only image preview', async (path, mimeType) => {
+    const { handle, store } = await setup({
+      [path]: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 1]),
+    })
+
+    const document = await store.open(path)
+
+    expect(document).toMatchObject({
+      status: 'ready',
+      surface: 'image',
+      mimeType,
+      readOnly: true,
+      dirty: false,
+      text: '',
+    })
+    expect(document?.imageUrl).toMatch(/^(blob:|data:image\/)/)
+    expect(await store.save(path)).toBe(false)
+    expect(await handle.read(path)).toBeInstanceOf(Uint8Array)
+  })
+
+  it('refuses to read an image over the preview limit', async () => {
+    const { handle, store } = await setup()
+    vi.spyOn(handle, 'stat').mockResolvedValue({
+      path: '/big.png',
+      kind: 'file',
+      size: MAX_IMAGE_FILE_BYTES + 1,
+      mtime: 1,
+      version: 'big',
+    })
+    const read = vi.spyOn(handle, 'read')
+
+    const document = await store.open('/big.png')
+
+    expect(document).toMatchObject({
+      status: 'no-editor',
+      noEditorReason: 'too-large',
+      size: MAX_IMAGE_FILE_BYTES + 1,
+    })
+    expect(read).not.toHaveBeenCalled()
+  })
+
+  it('revokes an image preview when the document closes or the workspace resets', async () => {
+    const { store } = await setup({
+      '/one.png': new Uint8Array([1, 2]),
+      '/two.png': new Uint8Array([3, 4]),
+    })
+    const target = URL as unknown as {
+      createObjectURL?: (blob: Blob) => string
+      revokeObjectURL?: (url: string) => void
+    }
+    const originalCreate = target.createObjectURL
+    const originalRevoke = target.revokeObjectURL
+    let sequence = 0
+    target.createObjectURL = vi.fn(() => `blob:preview-${++sequence}`)
+    target.revokeObjectURL = vi.fn()
+    try {
+      expect((await store.open('/one.png'))?.imageUrl).toBe('blob:preview-1')
+      expect((await store.open('/two.png'))?.imageUrl).toBe('blob:preview-2')
+      store.close('/one.png')
+      expect(target.revokeObjectURL).toHaveBeenCalledWith('blob:preview-1')
+      store.clear()
+      expect(target.revokeObjectURL).toHaveBeenCalledWith('blob:preview-2')
+    } finally {
+      target.createObjectURL = originalCreate
+      target.revokeObjectURL = originalRevoke
+    }
   })
 
   it('shows no editor for undecodable content', async () => {

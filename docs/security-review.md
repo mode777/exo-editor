@@ -37,6 +37,7 @@ reverting. Findings are recorded in [Findings](#findings).
 | 17 | Marketplace catalog and installation | `plugin-marketplace` all requirements; `editor-shell` - Plugin configuration settings surface; `plugin-manifest` - Canonical configuration rewrite | `marketplace/feed.ts` (strict parser, URL normalization, limits), `marketplace/store.ts` (credentials omitted, no referrer, timeout, byte caps, no persistence), `extensions/ExtensionsView.tsx` (escaped text, user action, disabled states), `plugins/management.ts` (URL lookup, dirty guard, config store only), `plugins/host.ts` (normal manifest and consent path), `scripts/deploy-marketplace.mjs`, `scripts/check-marketplace.mjs` | `feed.test.ts`, `store.test.ts`, `management.test.ts`, `management.integration.test.ts`, `ExtensionsView.test.tsx`, `marketplace.test.ts`, `dist-secrets-guard.test.ts`, `check:marketplace` |
 | 18 | General workspace file operations | `plugin-workspace-files` all requirements; `plugin-protocol` - General file-operation messages; Workspace-files capability negotiation; General file-operation limits; Error reporting; `plugin-manifest` - Workspace-files permission; Workspace-files consent display; `workspace-access` - Workspace error taxonomy; `plugin-events` - Change producers | `plugins/workspace-files.ts` (per-plugin queue, quota reservation, path-safe facade), `plugins/frame-session.ts` (five message shapes, permission, path, reserved, rate and cap checks), `plugins/manifest.ts` (permission and read dependency), `plugins/ConsentDialog.tsx` (broad-write disclosure), `workspace/providers/*` (`not-empty`), `workspace/runtime.ts` (one broker per generation and change routing) | `workspace-files.test.ts`, `handler.test.ts`, `view-session.test.ts`, `runtime.test.ts`, `sdk-conformance.test.ts`, `consent.test.ts`, `manifest.test.ts`, `conformance.ts`, `workspace-files.test.ts` (SDK) |
 | 19 | Shell toast surface | `shell-notifications` all requirements | `workbench/save-toasts.ts` (path-keyed controller, timers, suppression), `workbench/ShellToasts.tsx` (presentation only), `workspace/documents.ts` (save lifecycle events), `workspace/runtime.ts` (workspace-scoped reset) | `save-toasts.test.ts`, `ShellToasts.test.tsx`, `App.save-toasts.test.tsx`, `documents.test.ts`, `documents.plugin.test.ts`, `runtime.save-toasts.test.ts` |
+| 20 | Shell image preview | `editor-shell` - Default image preview; Unsupported document content has no editor; `plugin-file-editors` - One handler per open document | `workspace/image-preview.ts` (extension MIME allowlist, Blob/data URL, blob-only revoke), `workspace/documents.ts` (plugin-first selection, 10 MiB read cap, read-only state, URL release), `document/DocumentArea.tsx` (`<img>` only, decode-failure state) | `image-preview.test.ts`, `documents.test.ts`, `documents.plugin.test.ts`, `App.workspace.test.tsx`, `a11y.test.tsx` |
 
 ## Control details
 
@@ -526,6 +527,35 @@ reverting. Findings are recorded in [Findings](#findings).
   the runtime test fails. Make `SaveToastController.succeed` create an entry when
   none exists: a late result from a released workspace creates a toast and the
   controller or runtime test fails.
+
+### 20. Shell image preview
+
+- Requirements: `editor-shell` "Default image preview" and "Unsupported
+  document content has no editor"; `plugin-file-editors` "One handler per open
+  document".
+- Enforcement: `imageMimeTypeForPath` accepts only an explicit final-extension
+  allowlist with extension-derived MIME types; `DocumentStore` still tries
+  plugin editors first and never reads first, then caps image reads at the same
+  10 MiB shell bound and marks the surface read-only with no save path.
+  `createImagePreviewUrl` serves bytes only through a typed Blob object URL
+  (test-only data-URL fallback); the store revokes blob URLs on close, reload,
+  delete, editor switch and workspace reset. `DocumentArea` renders one `<img>`
+  with alt text and an explicit decode-failure state, never HTML, a frame or a
+  document. SVG is loaded only as `image/svg+xml` in image mode, so scripts,
+  external resources and shell DOM access stay inert under the unchanged CSP.
+- Tests: `image-preview.test.ts` covers the extension allowlist, case folding,
+  MIME mapping, fallback and blob-only revocation; `documents.test.ts` covers
+  the read-only preview, plugin-independent save refusal, 10 MiB refusal before
+  read and URL revocation on close/clear; `documents.plugin.test.ts` covers
+  plugin precedence and explicit fallback; `App.workspace.test.tsx` checks the
+  rendered image and absence of a textarea/no-editor state; `a11y.test.tsx`
+  scans the surface.
+- Mutation: accept `.bin` in the MIME map: the non-image binary test and
+  allowlist test preview it instead of showing no-editor. Move image detection
+  after `isBinary`: `.png` files with NUL bytes show no-editor and the document
+  tests fail. Skip `revokeImagePreviewUrl` in `close`/`clear`: the object-URL
+  revocation test fails. Render SVG through a frame or HTML instead of `<img>`:
+  the image surface assertion fails.
 
 ## Findings
 

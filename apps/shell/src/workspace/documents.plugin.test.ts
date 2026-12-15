@@ -98,7 +98,7 @@ class FakeEditors implements DocumentEditorHost {
   }
 }
 
-async function setup(files: Record<string, string> = { '/a.txt': 'one' }) {
+async function setup(files: Record<string, string | Uint8Array> = { '/a.txt': 'one' }) {
   const provider = new MemoryWorkspaceProvider({ now: () => 1, initialFiles: files })
   const handle = await provider.open()
   const session = new Session(handle, {
@@ -225,6 +225,25 @@ describe('plugin-backed documents', () => {
       { kind: 'started', path: '/a.txt' },
       { kind: 'succeeded', path: '/a.txt' },
     ])
+  })
+
+  it('prefers a matching plugin editor for an image and falls back to the preview on request', async () => {
+    const { store, handle } = await setup({
+      '/a.txt': 'one',
+      '/photo.png': new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 1]),
+    })
+    const read = vi.spyOn(handle, 'read')
+    const document = await store.open('/photo.png')
+    expect(document).toMatchObject({ status: 'plugin', surface: 'plugin' })
+    expect(read).not.toHaveBeenCalled()
+
+    const fallback = await store.openInText('/photo.png')
+    expect(fallback).toMatchObject({
+      status: 'ready',
+      surface: 'image',
+      mimeType: 'image/png',
+      readOnly: true,
+    })
   })
 
   it('keeps the text surface when no editor matches', async () => {

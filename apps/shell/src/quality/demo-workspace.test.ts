@@ -76,6 +76,12 @@ describe('demo workspace', () => {
     expect(existsSync(join(demo, 'plain.txt'))).toBe(true)
   })
 
+  it('sample.png uses the shell image preview and no plugin editor', () => {
+    expect(matches(code, 'sample.png')).toEqual([])
+    expect(matches(template, 'sample.png')).toEqual([])
+    expect(existsSync(join(demo, 'sample.png'))).toBe(true)
+  })
+
   it('has a README with the expected observations', () => {
     const readme = readFileSync(join(demo, 'README.md'), 'utf8')
     expect(readme).toContain('Expected observations')

@@ -19,7 +19,8 @@ the deployed URL below, not a local dev server or local build.
    Folder and Connect Remote.
 2. **Open the demo workspace.** Choose Open Folder and select the demo folder.
    The explorer lists `data.json`, `draft.md`, `greeting.template.txt`,
-   `hello.ts`, `notes.md` and `plain.txt`; `exo.json` is not shown as a document.
+   `hello.ts`, `notes.md`, `plain.txt` and `sample.png`; `exo.json` is not shown
+   as a document.
 3. **Approve consent.** Two dialogs appear in declaration order: Exo Code then
    Exo Template. Both show the same-origin warning; Exo Code also shows the
    frame-rendering disclosure. Approve both. The plugin log records
@@ -137,6 +138,11 @@ the deployed URL below, not a local dev server or local build.
     read-only workspace: install and manage actions are disabled and explained.
     Point a scratch deployment at a missing or invalid source file and confirm
     the error/Retry state while installed rows and install by URL still work.
+
+20. **Preview an image.** Open `sample.png`. The shell's read-only image preview
+    shows the image with its accessible name and no textarea, dirty state, save
+    action or plugin frame. An external change offers Reload and updates the
+    image; closing the tab and switching workspaces leaves no preview URL active.
 
 ## Screenshots
 

@@ -90,6 +90,11 @@ immediate `Saving <path>` progress, a two-second `Saved <path>` confirmation,
 dismissal that does not cancel the write, inline-only save failures and
 workspace-scoped cleanup; plugin command failures share the stack. Shell
 `0.15.0`, SDK `1.12.0`, protocol `1` and manifest schema `1`.
+The post-layer-10 change `image-preview` adds the shell's default read-only
+image preview for common browser image extensions when no plugin editor matches,
+with extension-derived MIME types, the existing 10 MiB read limit, object-URL
+cleanup on document teardown and workspace reset, and no plugin-facing API
+change; shell `0.16.0`, SDK `1.12.0`, protocol `1` and manifest schema `1`.
 The authoritative feed is
 `https://mode777.github.io/exo-editor/marketplace.json`. The parallel Stratofold provider track
 (P1-P3) is archived and verified; it does not gate the numbered layers. The

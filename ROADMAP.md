@@ -1093,6 +1093,17 @@ browser console and page-error list were empty. The measured shell bundle is
 to keep headroom. The change is ready to archive as `2026-12-04-save-toasts`
 with its deltas synced into the main specs.
 
+**Follow-up (2026-12-15):** the post-layer-10 change `image-preview` adds a
+shell-owned read-only image preview for `png`, `jpg`/`jpeg`/`jfif`, `gif`,
+`webp`, `avif`, `bmp`, `ico` and `svg` files when no plugin editor matches. The
+shell keeps plugin selection first and format-agnostic, reads images under the
+existing 10 MiB shell limit, maps extensions to MIME types, renders through one
+`<img>`, revokes object URLs on teardown and workspace reset, and keeps SVG
+inert as an image source. Shell `0.16.0`; protocol `1`, manifest schema `1`,
+marketplace feed schema `1` and SDK `1.12.0` are unchanged. Local unit,
+integration, accessibility, build and bundle checks pass; deployed verification
+is pending a push of `main`.
+
 ---
 
 ## Deferred beyond v1

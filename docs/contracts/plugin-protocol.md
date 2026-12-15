@@ -367,9 +367,9 @@ uses it as the local-event `from` value for that frame.
 Content is **not** included. The plugin requests it.
 
 Selection is format-agnostic: the shell does not decode, sniff or apply its text
-size limit before mounting a handler. The shell text surface's binary, UTF-8 and
-10 MiB verdicts apply only when no plugin editor matches. Reads are still subject
-to `limits.maxRequestBytes`.
+size limit before mounting a handler. The shell default surface's binary, image
+preview, UTF-8 and 10 MiB verdicts apply only when no plugin editor matches.
+Reads are still subject to `limits.maxRequestBytes`.
 
 ### 5.2 Reading
 

@@ -37,7 +37,8 @@ opting into `rendering: "frame"` does.
 ## Denied, revoked and failed
 
 - Denying leaves the plugin declared but not loaded. Matching files fall back to
-  the shell text surface or the no-editor state; no frame exists.
+  the shell's default surface (text editor, image preview or the no-editor
+  state); no frame exists.
 - Revoking an active plugin tears down its registrations and frames and returns
   the entry to `awaiting-consent`. The shell does not reopen the dialog by
   itself.

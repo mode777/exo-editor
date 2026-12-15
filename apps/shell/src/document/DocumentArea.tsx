@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { WorkbenchTab } from 'vscode-workbench'
 import { workspaceErrorMessage, type WorkspacePath } from '../workspace/contract'
 import {
@@ -10,6 +10,8 @@ import {
 import { contentViewOf, shellViewOf } from '../workbench/tabs'
 import { ExtensionDetails } from '../extensions/ExtensionDetails'
 import { ContentViewSurface } from './ContentViewSurface'
+import type { DocumentState } from '../workspace/documents'
+import { imageMimeTypeForPath } from '../workspace/image-preview'
 
 export function DocumentArea({ tab }: { tab: WorkbenchTab }) {
   const shellView = shellViewOf(tab)
@@ -166,11 +168,17 @@ function DocumentSurface({ path }: { path: WorkspacePath }) {
       {document.status === 'no-editor' && (
         <div className="exo-document-state">
           <h2>No editor for this file</h2>
-          <p>{noEditorText(document.noEditorReason, document.size)}</p>
+          <p>
+            {noEditorText(
+              document.noEditorReason,
+              document.size,
+              imageMimeTypeForPath(path) !== undefined,
+            )}
+          </p>
         </div>
       )}
 
-      {document.status === 'ready' && (
+      {document.surface === 'text' && document.status === 'ready' && (
         <textarea
           key={document.loadId}
           className="exo-document-editor"
@@ -180,6 +188,10 @@ function DocumentSurface({ path }: { path: WorkspacePath }) {
           spellCheck={false}
           onChange={(event) => runtime.documents.updateText(path, event.target.value)}
         />
+      )}
+
+      {document.surface === 'image' && document.status === 'ready' && document.imageUrl && (
+        <ImagePreview key={document.loadId} document={document} />
       )}
 
       {plugin && document.editor?.rendering === 'frame' && document.pluginPhase !== 'failed' && (
@@ -214,7 +226,7 @@ function DocumentSurface({ path }: { path: WorkspacePath }) {
               Retry editor
             </button>
             <button type="button" onClick={() => void runtime.documents.openInText(path)}>
-              Open in text editor
+              {imageMimeTypeForPath(path) ? 'Open image preview' : 'Open in text editor'}
             </button>
           </div>
         </div>
@@ -228,6 +240,29 @@ function DocumentSurface({ path }: { path: WorkspacePath }) {
             Opened with {document.editor?.label}. Edits are reported by the plugin.
           </p>
         )}
+    </div>
+  )
+}
+
+function ImagePreview({ document }: { document: DocumentState }) {
+  const [failed, setFailed] = useState(false)
+  if (failed) {
+    return (
+      <div className="exo-document-state" role="alert">
+        <h2>Could not preview this image</h2>
+        <p>{document.title} could not be decoded as an image.</p>
+      </div>
+    )
+  }
+  return (
+    <div className="exo-document-preview">
+      <img
+        className="exo-document-image"
+        src={document.imageUrl}
+        alt={`Preview of ${document.title}`}
+        draggable={false}
+        onError={() => setFailed(true)}
+      />
     </div>
   )
 }
@@ -254,12 +289,15 @@ function pluginErrorMessage(error: { code: string; message?: string }): string {
 function noEditorText(
   reason: 'binary' | 'too-large' | 'undecodable' | undefined,
   size: number,
+  imagePreview: boolean,
 ): string {
   switch (reason) {
     case 'binary':
       return 'This looks like a binary file. The shell text editor does not open it.'
     case 'too-large':
-      return `This file is ${formatBytes(size)} and is larger than the 10 MiB text limit.`
+      return `This file is ${formatBytes(size)} and is larger than the 10 MiB ${
+        imagePreview ? 'preview' : 'text'
+      } limit.`
     case 'undecodable':
       return 'This file is not valid UTF-8, so it cannot be edited as text.'
     default:

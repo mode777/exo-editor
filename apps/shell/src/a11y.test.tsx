@@ -46,7 +46,7 @@ function doubleClick(element: Element | null) {
 }
 
 async function mountWorkspace(
-  files: Record<string, string> = { '/a.txt': 'one' },
+  files: Record<string, string | Uint8Array> = { '/a.txt': 'one' },
   options: { writable?: boolean } = {},
 ) {
   const provider = new MemoryWorkspaceProvider({
@@ -147,6 +147,22 @@ describe('Exo-owned surface accessibility', () => {
       ) ?? null,
     )
     await vi.waitFor(() => expect(container.querySelector('textarea')?.value).toBe('one'))
+    await expectNoViolations(container.querySelector('.exo-document'))
+  })
+
+  it('image preview document surface has no WCAG A/AA violations', async () => {
+    const { container } = await mountWorkspace({
+      '/photo.png': new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 1]),
+    })
+    await vi.waitFor(() =>
+      expect(container.querySelector('.exo-tree-row')?.textContent).toContain('photo.png'),
+    )
+    doubleClick(
+      Array.from(container.querySelectorAll<HTMLElement>('.exo-tree-row')).find((element) =>
+        element.textContent?.includes('photo.png'),
+      ) ?? null,
+    )
+    await vi.waitFor(() => expect(container.querySelector('img.exo-document-image')).not.toBeNull())
     await expectNoViolations(container.querySelector('.exo-document'))
   })
 
