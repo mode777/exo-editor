@@ -49,7 +49,7 @@ const template = manifest('packages/plugin-template/public/exo-manifest.json')
 const polyHavenManifest = 'https://mode777.github.io/exo-polyhaven/exo-manifest.json'
 const polyHaven = {
   name: 'Poly Haven Materials',
-  version: '0.1.0',
+  version: '0.1.1',
   publisher: { name: 'Alex Klingenbeck' },
 }
 
