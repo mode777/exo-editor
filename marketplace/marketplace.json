@@ -50,6 +50,20 @@
       "icon": "https://mode777.github.io/exo-polyhaven/icon.svg",
       "keywords": ["poly haven", "materials", "textures", "pbr", "cc0"],
       "category": "Assets"
+    },
+    {
+      "name": "Exo Material",
+      "manifest": "https://mode777.github.io/exo-material/exo-manifest.json",
+      "description": "Build procedural and image-based PBR materials on a node graph and export texture maps with metadata.",
+      "version": "0.1.0",
+      "publisher": {
+        "name": "mode777",
+        "url": "https://github.com/mode777"
+      },
+      "homepage": "https://github.com/mode777/exo-material",
+      "repository": "https://github.com/mode777/exo-material",
+      "keywords": ["materials", "pbr", "textures", "node editor", "webgpu"],
+      "category": "Editors"
     }
   ]
 }

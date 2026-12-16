@@ -52,6 +52,12 @@ const polyHaven = {
   version: '0.1.1',
   publisher: { name: 'Alex Klingenbeck' },
 }
+const exoMaterialManifest = 'https://mode777.github.io/exo-material/exo-manifest.json'
+const exoMaterial = {
+  name: 'Exo Material',
+  version: '0.1.0',
+  publisher: { name: 'mode777' },
+}
 
 describe('official marketplace assets', () => {
   it('validates both documents through the shell parser', () => {
@@ -82,6 +88,7 @@ describe('official marketplace assets', () => {
       'https://mode777.github.io/exo-editor/code-plugin/exo-manifest.json',
       'https://mode777.github.io/exo-editor/plugin-template/exo-manifest.json',
       polyHavenManifest,
+      exoMaterialManifest,
     ])
     expect(new Set(urls).size).toBe(urls.length)
   })
@@ -90,6 +97,7 @@ describe('official marketplace assets', () => {
     ['https://mode777.github.io/exo-editor/code-plugin/exo-manifest.json', code],
     ['https://mode777.github.io/exo-editor/plugin-template/exo-manifest.json', template],
     [polyHavenManifest, polyHaven],
+    [exoMaterialManifest, exoMaterial],
   ])('keeps %s in sync with its manifest', (url, source) => {
     const entry = feed.plugins.find((plugin) => plugin.manifest === url)
     expect(entry).toBeDefined()
